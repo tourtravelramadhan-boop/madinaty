@@ -467,9 +467,8 @@ function needsAction(){
     if(!g['Tgl Pulang']) kurang.push('tanggal pulang');
     if(!g['Hotel Madinah'] && !g['Hotel Makkah']) kurang.push('hotel');
     if(s==='datang' && dd<=14 && punya(g,'Visa') && (g['Status Visa']||'Belum mulai')!=='Terbit') out.push({i:'doc',c:'o',t:g['Nama Grup']+': visa belum terbit',s:'Tahap: '+(g['Status Visa']||'Belum mulai')+' · tiba '+(dd===0?'hari ini':dd+' hari lagi'),go:function(){openGrup(g.ID,'info');}});
-    var sk=g['Status Siskopatuh']||'Belum diinput', ski=TAHAP.Siskopatuh.indexOf(sk);
-    if(s==='datang' && dd<=7 && ski<3) out.push({i:'users',c:'o',t:g['Nama Grup']+': Siskopatuh belum lapor keberangkatan',s:'Tahap: '+sk+' · tiba '+(dd===0?'hari ini':dd+' hari lagi'),go:function(){openGrup(g.ID,'info');}});
-    if(s==='lapangan' && g['Tgl Pulang'] && diff(t,g['Tgl Pulang'])<=1 && ski<4) out.push({i:'users',c:'o',t:g['Nama Grup']+': Siskopatuh belum lapor kepulangan',s:'Tahap: '+sk,go:function(){openGrup(g.ID,'info');}});
+    var sk=g['Status Siskopatuh']||'Belum mulai';
+    if(s==='datang' && dd<=14 && sk!=='Terbit') out.push({i:'users',c:'o',t:g['Nama Grup']+': Siskopatuh belum terbit',s:'Tahap: '+sk+' · tiba '+(dd===0?'hari ini':dd+' hari lagi'),go:function(){openGrup(g.ID,'info');}});
     var ins=logGrup(g.Kode,'Insiden').filter(function(x){return x.Status!=='Selesai';}).length;
     if(ins) out.push({i:'alert',c:'r',t:g['Nama Grup']+': '+ins+' insiden belum selesai',s:'Lihat detail insiden',go:function(){openGrup(g.ID,'insiden');}});
     if(s==='datang' && dd<=30 && kurang.length) out.push({i:'doc',c:'b',t:g['Nama Grup']+': data belum lengkap',s:'Belum ada '+kurang.join(', '),go:function(){formGrup(g.ID);}});
@@ -604,7 +603,7 @@ function vGrup(){
 /* ================= DETAIL GRUP: tab, proses visa/Siskopatuh, PIF, dokumen ================= */
 var TAHAP = {
   Visa: ['Belum mulai','Dokumen diterima','Diajukan','Diproses','Terbit'],
-  Siskopatuh: ['Belum diinput','Data jamaah diinput','Paket terdaftar','Lapor keberangkatan','Lapor kepulangan']
+  Siskopatuh: ['Belum mulai','Dokumen diterima','Diajukan','Diproses','Terbit']
 };
 var DOK_KAT = ['Passport','Manifest','Roomlist','Package Info','Ticket Flight','Train Ticket','Visa','Bus','Hotel Voucher','Lainnya'];
 var GTABS = [['info','Info'],['pif','PIF'],['manifest','Manifest'],['roomlist','Roomlist'],['tugas','Tugas'],['dok','Dokumen'],['bagasi','Bagasi'],['insiden','Insiden'],['riwayat','Riwayat']];
@@ -727,7 +726,7 @@ function prosesRow(g,j){
 function formProses(id,j){
   var g=rec('Grup',id), st=TAHAP[j], cur=g['Status '+j]||st[0];
   var b='<div class="stagepick">'+st.map(function(s,k){ return '<label><input type="radio" name="tahap" value="'+esc(s)+'"'+(s===cur?' checked':'')+'><b>'+(k+1)+'</b>'+esc(s)+'</label>'; }).join('')+'</div>'+
-    '<div class="form" style="margin-top:14px">'+fld({k:'Catatan '+j,l:'Catatan',t:'textarea',full:1,ph:j==='Visa'?'mis. 2 paspor menyusul, nomor e-visa, provider':'mis. kode paket, nomor registrasi, tanggal lapor'},g['Catatan '+j])+'</div>';
+    '<div class="form" style="margin-top:14px">'+fld({k:'Catatan '+j,l:'Catatan',t:'textarea',full:1,ph:j==='Visa'?'mis. 2 paspor menyusul, nomor e-visa, provider':'mis. 2 paspor menyusul, nomor registrasi'},g['Catatan '+j])+'</div>';
   openModal('Proses '+j+' · '+esc(g['Nama Grup']),b,'<button class="btn" onclick="openGrup(\''+id+'\')">Batal</button><span style="flex:1"></span><button class="btn p" onclick="simpanProses(\''+id+'\',\''+j+'\',this)">Simpan</button>');
 }
 function simpanProses(id,j,btn){
