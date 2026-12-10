@@ -281,10 +281,10 @@ select.btn{appearance:none;-webkit-appearance:none;padding-right:16px}
 .pv img{max-width:100%;max-height:100%;border-radius:8px}
 .pv iframe{width:100%;height:100%;border:0;background:#fff;border-radius:8px}
 #printArea{display:none}
-.pdfArea{position:fixed;left:0;top:0;width:780px;background:#fff;z-index:-5;pointer-events:none}
-.pdfArea .doc{font-size:11px;box-shadow:none;border:0}
-.pdfArea .docmeta{grid-template-columns:repeat(4,1fr)}
-.pdfArea .doc3{grid-template-columns:repeat(3,1fr)}
+.pdfDoc{width:730px;background:#fff}
+.pdfDoc .doc{font-size:11px;box-shadow:none;border:0}
+.pdfDoc .docmeta{grid-template-columns:repeat(4,1fr)}
+.pdfDoc .doc3{grid-template-columns:repeat(3,1fr)}
 /* dokumen PIF / manifest */
 .doc{font-family:Poppins,-apple-system,system-ui,sans-serif;color:#1c1c1e;font-size:12px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .dochd{display:flex;align-items:center;gap:12px;background:#0036cc;color:#fff;border-radius:14px;padding:14px 18px}
@@ -915,10 +915,10 @@ function cetakDok(jenis,id){
   var nama=((jenis==='pif'?'PIF':(jenis==='manifest'?'Manifest':'Roomlist'))+' '+g['Nama Grup']).replace(/[\\/:*?"<>|]+/g,'-')+'.pdf';
   toast('Menyiapkan PDF…');
   muatH2P().then(function(){
-    var box=document.createElement('div'); box.className='pdfArea'; box.innerHTML=html; document.body.appendChild(box);
-    var opt={margin:[8,8,10,8],filename:nama,image:{type:'jpeg',quality:0.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',windowWidth:800},
+    var box=document.createElement('div'); box.className='pdfDoc'; box.innerHTML=html;
+    var opt={margin:[8,8,10,8],filename:nama,image:{type:'jpeg',quality:0.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},
       jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','h5','.docmeta']}};
-    return html2pdf().set(opt).from(box.firstElementChild||box).outputPdf('blob').then(function(blob){
+    return html2pdf().set(opt).from(box).outputPdf('blob').then(function(blob){
       box.remove(); window.__PDF={blob:blob,nama:nama};
       openModal('PDF siap','<div class="t2" style="white-space:normal;font-size:14px"><b>'+esc(nama)+'</b> sudah dibuat. Tekan <b>Simpan / Bagikan</b>, lalu pilih Simpan ke File, atau kirim lewat WhatsApp.</div>',
         '<button class="btn" onclick="openGrup(\''+id+'\',\''+jenis+'\')">Kembali</button><span style="flex:1"></span><button class="btn p" onclick="simpanPdf()">'+ic('dl',16)+'Simpan / Bagikan</button>');
