@@ -463,7 +463,9 @@ function needsAction(){
     if(!g['Tgl Pulang']) kurang.push('tanggal pulang');
     if(!g['Hotel Madinah'] && !g['Hotel Makkah']) kurang.push('hotel');
     if(s==='datang' && dd<=14 && punya(g,'Visa') && (g['Status Visa']||'Belum mulai')!=='Terbit') out.push({i:'doc',c:'o',t:g['Nama Grup']+': visa belum terbit',s:'Tahap: '+(g['Status Visa']||'Belum mulai')+' · tiba '+(dd===0?'hari ini':dd+' hari lagi'),go:function(){openGrup(g.ID,'info');}});
-    if(dd<=7 && punya(g,'Bus') && ['Terkonfirmasi','Selesai'].indexOf(g['Status Bus']||'')<0) out.push({i:'users',c:'o',t:g['Nama Grup']+': bus belum terkonfirmasi',s:'Tahap: '+(g['Status Bus']||'Belum dipesan'),go:function(){openGrup(g.ID,'info');}});
+    var sk=g['Status Siskopatuh']||'Belum diinput', ski=TAHAP.Siskopatuh.indexOf(sk);
+    if(s==='datang' && dd<=7 && ski<3) out.push({i:'users',c:'o',t:g['Nama Grup']+': Siskopatuh belum lapor keberangkatan',s:'Tahap: '+sk+' · tiba '+(dd===0?'hari ini':dd+' hari lagi'),go:function(){openGrup(g.ID,'info');}});
+    if(s==='lapangan' && g['Tgl Pulang'] && diff(t,g['Tgl Pulang'])<=1 && ski<4) out.push({i:'users',c:'o',t:g['Nama Grup']+': Siskopatuh belum lapor kepulangan',s:'Tahap: '+sk,go:function(){openGrup(g.ID,'info');}});
     var ins=logGrup(g.Kode,'Insiden').filter(function(x){return x.Status!=='Selesai';}).length;
     if(ins) out.push({i:'alert',c:'r',t:g['Nama Grup']+': '+ins+' insiden belum selesai',s:'Lihat detail insiden',go:function(){openGrup(g.ID,'insiden');}});
     if(s==='datang' && dd<=30 && kurang.length) out.push({i:'doc',c:'b',t:g['Nama Grup']+': data belum lengkap',s:'Belum ada '+kurang.join(', '),go:function(){formGrup(g.ID);}});
@@ -595,14 +597,14 @@ function vGrup(){
   }).join('')+'</div>';
   return h;
 }
-/* ================= DETAIL GRUP: tab, proses visa/bus, PIF, dokumen ================= */
+/* ================= DETAIL GRUP: tab, proses visa/Siskopatuh, PIF, dokumen ================= */
 var TAHAP = {
   Visa: ['Belum mulai','Dokumen diterima','Diajukan','Diproses','Terbit'],
-  Bus: ['Belum dipesan','Dipesan','Jadwal dikirim','Terkonfirmasi','Selesai']
+  Siskopatuh: ['Belum diinput','Data jamaah diinput','Paket terdaftar','Lapor keberangkatan','Lapor kepulangan']
 };
 var DOK_KAT = ['Passport','Manifest','Roomlist','Package Info','Ticket Flight','Train Ticket','Visa','Bus','Hotel Voucher','Lainnya'];
 var GTABS = [['info','Info'],['pif','PIF'],['manifest','Manifest'],['roomlist','Roomlist'],['tugas','Tugas'],['dok','Dokumen'],['bagasi','Bagasi'],['insiden','Insiden'],['riwayat','Riwayat']];
-var TUGAS_STD = ['Terima manifest & paspor','Ajukan visa','Kirim roomlist ke hotel','Konfirmasi bus & jadwal','Konfirmasi hotel Madinah','Konfirmasi hotel Makkah','Briefing muthawwif','Siapkan snack & air','Kirim PIF ke tim lapangan'];
+var TUGAS_STD = ['Terima manifest & paspor','Ajukan visa','Kirim roomlist ke hotel','Konfirmasi bus & jadwal','Input & lapor Siskopatuh','Konfirmasi hotel Madinah','Konfirmasi hotel Makkah','Briefing muthawwif','Siapkan snack & air','Kirim PIF ke tim lapangan'];
 var CUR_G = null;
 var BLN_EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function tblD(t){ return (D && D[t]) || []; }
@@ -642,7 +644,7 @@ var GT_VIEW = {
     if(g['Tgl Pulang']) tl.push([g['Tgl Pulang'],'Pulang'+(g['Jam Pulang']?' '+g['Jam Pulang']:''),[g['Penerbangan Pulang'],g['Bandara Pulang']].filter(Boolean).join(' · ')]);
     tl.sort(function(a,b){return String(a[0]).localeCompare(String(b[0]));});
     var b='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'+stPill(g)+'<span class="pill">'+paxGrup(g)+' pax</span>'+(g['Agen / Klien']?'<span class="pill">'+esc(g['Agen / Klien'])+'</span>':'')+'</div>'+tagHtml(g.Layanan);
-    var pr=['Visa','Bus'].filter(function(j){ return punya(g,j) || g['Status '+j]; });
+    var pr=['Visa','Siskopatuh'].filter(function(j){ return j==='Siskopatuh' || punya(g,j) || g['Status '+j]; });
     if(pr.length) b+='<div class="sec" style="margin-top:18px">Proses</div><div class="proc">'+pr.map(function(j){ return prosesRow(g,j); }).join('')+'</div>';
     b+='<div class="sec" style="margin-top:18px">Jadwal</div>'+(tl.length?'<div class="timeline">'+tl.map(function(x){return '<div><b>'+esc(x[1])+'</b><small>'+(x[0]?tgl(x[0],true):'')+(x[2]?' · '+esc(x[2]):'')+'</small></div>';}).join('')+'</div>':'<div class="empty">Belum ada jadwal.</div>');
     if(g.Muthawwif||g.Kontak) b+='<div class="t2" style="white-space:normal">'+ic('phone',14)+' '+esc([g.Muthawwif,g.Kontak].filter(Boolean).join(' · '))+'</div>';
@@ -711,7 +713,7 @@ var GT_VIEW = {
 };
 function waktuS(w){ if(!w) return ''; var s=String(w); return tglS(s.slice(0,10))+(s.length>10?' '+s.slice(11,16):''); }
 
-/* ---- proses visa & bus ---- */
+/* ---- proses visa & Siskopatuh ---- */
 function prosesRow(g,j){
   var st=TAHAP[j], cur=g['Status '+j]||st[0], i=Math.max(0,st.indexOf(cur)), done=i===st.length-1;
   return '<div class="procrow" onclick="formProses(\''+g.ID+'\',\''+j+'\')"><div class="h"><span>'+(j==='Visa'?ic('doc',16):ic('users',16))+' '+j+'</span><span class="pill '+(done?'g':(i>0?'b':''))+'">'+esc(cur)+'</span></div>'+
@@ -721,7 +723,7 @@ function prosesRow(g,j){
 function formProses(id,j){
   var g=rec('Grup',id), st=TAHAP[j], cur=g['Status '+j]||st[0];
   var b='<div class="stagepick">'+st.map(function(s,k){ return '<label><input type="radio" name="tahap" value="'+esc(s)+'"'+(s===cur?' checked':'')+'><b>'+(k+1)+'</b>'+esc(s)+'</label>'; }).join('')+'</div>'+
-    '<div class="form" style="margin-top:14px">'+fld({k:'Catatan '+j,l:'Catatan',t:'textarea',full:1,ph:j==='Visa'?'mis. 2 paspor menyusul, nomor e-visa, provider':'mis. nama perusahaan bus, sopir, no HP, plat nomor'},g['Catatan '+j])+'</div>';
+    '<div class="form" style="margin-top:14px">'+fld({k:'Catatan '+j,l:'Catatan',t:'textarea',full:1,ph:j==='Visa'?'mis. 2 paspor menyusul, nomor e-visa, provider':'mis. kode paket, nomor registrasi, tanggal lapor'},g['Catatan '+j])+'</div>';
   openModal('Proses '+j+' · '+esc(g['Nama Grup']),b,'<button class="btn" onclick="openGrup(\''+id+'\')">Batal</button><span style="flex:1"></span><button class="btn p" onclick="simpanProses(\''+id+'\',\''+j+'\',this)">Simpan</button>');
 }
 function simpanProses(id,j,btn){
