@@ -918,9 +918,11 @@ function cetakPrint(jenis,id){
   setTimeout(function(){ window.print(); },150);
 }
 var H2P_URL='https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js';
+var H2P_URLS=['https://tourtravelramadhan-boop.github.io/madinaty/html2pdf.bundle.min.js',H2P_URL,'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js'];
 function muatH2P(){
   if(window.html2pdf) return Promise.resolve();
-  return new Promise(function(ok,no){ var s=document.createElement('script'); s.src=H2P_URL; s.onload=function(){ ok(); }; s.onerror=function(){ no(new Error('Gagal memuat pembuat PDF')); }; document.head.appendChild(s); });
+  var i=0;
+  return new Promise(function(ok,no){ (function next(){ if(i>=H2P_URLS.length) return no(new Error('Gagal memuat pembuat PDF')); var s=document.createElement('script'); s.src=H2P_URLS[i++]; s.onload=function(){ if(window.html2pdf) ok(); else next(); }; s.onerror=function(){ s.remove(); next(); }; document.head.appendChild(s); })(); });
 }
 function cetakDok(jenis,id){
   var g=rec('Grup',id), html=jenis==='pif'?pifHtml(g):(jenis==='manifest'?manifestHtml(g):roomlistHtml(g));
@@ -940,7 +942,7 @@ function cetakDok(jenis,id){
 /* ---- invoice ---- */
 var INV_ASSET='https://tourtravelramadhan-boop.github.io/madinaty/inv/';
 var INV_TERMS=['Nominal harga dalam bentuk Riyal & Usd serta mengikuti nilai tukar terhadap mata uang Rupiah.','Maksimal pelunasan setelah DP adalah H-3 minggu sebelum kedatangan.','Tidak dapat membatalkan sepihak tanpa alasan yang jelas.','Jika terjadi pembatalan maka ikut pada regulasi syarikah hotel, provider muasasah, dll serta akan adanya penalti.','Harga hanya include terhadap jenis layanan yang di pilih.'];
-var INV_CSS='.inv{position:relative;width:794px;height:1122px;overflow:hidden;background:#fff center/cover no-repeat;font-family:Poppins,Arial,sans-serif;color:#1d2b1d;box-sizing:border-box;text-align:left}'+
+var INV_CSS='.inv{position:relative;width:794px;height:1122px;overflow:hidden;background:#fff center/cover no-repeat;font-family:Poppins,Arial,sans-serif;color:#1d2b1d;box-sizing:border-box;text-align:left;-webkit-text-size-adjust:100%;text-size-adjust:100%}'+
 '.inv *{box-sizing:border-box}.inv .pg{position:relative;padding:50px 54px 0}'+
 '.inv .hd{display:flex;justify-content:space-between;align-items:center;padding-bottom:22px;border-bottom:1.5px solid #1d2b1d}.inv .hd img{height:58px}'+
 '.inv .hd h1{margin:0;font-size:60px;line-height:1;font-weight:800;letter-spacing:1px;color:#1f3d1c}'+
