@@ -110,6 +110,9 @@ select.btn{appearance:none;-webkit-appearance:none;padding-right:16px}
 .chip small{opacity:.6;margin-left:4px}
 /* week strip */
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:4px 0 18px}
+.wkS{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:4px 0 18px;overscroll-behavior-x:contain}
+.wkS::-webkit-scrollbar{display:none}
+.wkS .week{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;margin:0}
 .wd{border:0;background:none;cursor:pointer;padding:8px 0 10px;border-radius:16px;display:flex;flex-direction:column;align-items:center;gap:3px}
 .wd .a{font-size:13px;color:var(--mut);font-weight:500}
 .wd .b{font-size:19px;font-weight:700;letter-spacing:-.3px}
@@ -573,6 +576,8 @@ function evList(list, day){
 }
 
 /* ================= VIEW: AGENDA ================= */
+var _wkT=null;
+function wkScroll(el){ clearTimeout(_wkT); _wkT=setTimeout(function(){ var w=el.clientWidth||1, p=Math.round(el.scrollLeft/w); if(p!==1 && Math.abs(el.scrollLeft-p*w)<4){ ST.agDay=addD(ST.agDay,(p-1)*7); render(); } },120); }
 function vAgenda(){
   var t=today(); if(!ST.agDay) ST.agDay=t;
   var sel=pd(ST.agDay);
@@ -582,10 +587,13 @@ function vAgenda(){
   var ev=events();
   var mon=addD(ST.agDay, -((sel.getDay()+6)%7));
   var NM=['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
-  var week='<div class="week">';
-  for(var i=0;i<7;i++){ var d=addD(mon,i), n=ev.filter(function(e){return e.date===d;}).length;
-    week+='<button class="wd'+(d===ST.agDay?' on':'')+(d===t?' today':'')+(n?' has':'')+'" onclick="ST.agDay=\''+d+'\';render()"><span class="a">'+NM[i]+'</span><span class="b">'+pd(d).getDate()+'</span><span class="c"></span></button>'; }
+  var week='<div class="wkS" id="wkS" onscroll="wkScroll(this)">';
+  [-7,0,7].forEach(function(o){ var m0=addD(mon,o); week+='<div class="week">';
+    for(var i=0;i<7;i++){ var d=addD(m0,i), n=ev.filter(function(e){return e.date===d;}).length;
+      week+='<button class="wd'+(d===ST.agDay?' on':'')+(d===t?' today':'')+(n?' has':'')+'" onclick="ST.agDay=\''+d+'\';render()"><span class="a">'+NM[i]+'</span><span class="b">'+pd(d).getDate()+'</span><span class="c"></span></button>'; }
+    week+='</div>'; });
   week+='</div>';
+  setTimeout(function(){ var el=document.getElementById('wkS'); if(el){ el.style.scrollSnapType='none'; el.scrollLeft=el.clientWidth; el.style.scrollSnapType=''; } },0);
   var dayEv=ev.filter(function(e){return e.date===ST.agDay;});
   var cnt=function(ty){return dayEv.filter(function(e){return e.type===ty;}).length;};
   var chips='<div class="chips" style="margin-bottom:16px">'+[['all','Semua',dayEv.length]].concat(['tiba','pulang','ci','co'].map(function(ty){return [ty,EV[ty][0],cnt(ty)];})).filter(function(c){return c[0]==='all'||c[2];}).map(function(c){return '<button class="chip'+(ST.agType===c[0]?' on':'')+'" onclick="ST.agType=\''+c[0]+'\';render()">'+c[1]+'<small>'+c[2]+'</small></button>';}).join('')+'</div>';
