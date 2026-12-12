@@ -1231,7 +1231,9 @@ function collect(){
   return o;
 }
 function save(table, id){
-  var o=collect(); if(id) o.ID=id;
+  var c=collect(), o={};
+  if(id){ var lama=rec(table,id); Object.keys(lama).forEach(function(k){ o[k]=lama[k]; }); }
+  Object.keys(c).forEach(function(k){ o[k]=c[k]; }); if(id) o.ID=id;
   if(o['Mata Uang'] && o['Mata Uang']!=='IDR' && o.Kurs) localStorage.setItem('kurs_'+o['Mata Uang'],o.Kurs);
   var btn=document.querySelector('#mFoot .btn.p'); if(btn){btn.disabled=true;btn.textContent='Menyimpan…';}
   return call('simpan',table,o).then(function(d){ D=d; closeModal(); render(); toast('Tersimpan');
