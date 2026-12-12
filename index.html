@@ -965,8 +965,8 @@ function invBayar(g){ return D.Kas.filter(function(k){ return k.Grup===g.Kode &&
 function invItems(g,s){
   var js=jamaahGrup(g.Kode).filter(function(j){ return j.Status!=='Batal'; });
   if(!js.length) return [{nama:s.produk,harga:Number(g['Harga per Pax'])||0,qty:paxGrup(g)}];
-  var m={}, o=[]; js.forEach(function(j){ var h=infoJamaah(j).tagihan, t=j['Tipe Kamar']||'', key=t+'|'+h; if(!m[key]){ m[key]={nama:s.produk+(t?' ('+t+')':''),harga:h,qty:0}; o.push(m[key]); } m[key].qty++; });
-  if(o.length===1) o[0].nama=s.produk; return o;
+  var m={}, o=[]; js.forEach(function(j){ var h=infoJamaah(j).tagihan, t=j['Tipe Kamar']||'', key=String(h); if(!m[key]){ m[key]={nama:s.produk,harga:h,qty:0,t:[]}; o.push(m[key]); } m[key].qty++; if(t&&m[key].t.indexOf(t)<0) m[key].t.push(t); });
+  if(o.length>1) o.forEach(function(x){ if(x.t.length) x.nama=s.produk+' ('+x.t.join(', ')+')'; }); return o;
 }
 function invoiceHtml(g,n){
   var s=invSet(g), items=invItems(g,s), semua=invBayar(g), pays=semua.slice(0,n==null?semua.length:n);
