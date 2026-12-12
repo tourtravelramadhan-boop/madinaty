@@ -460,6 +460,19 @@ if(!S) S=structuredClone(DEFAULT);
 try{ const m=JSON.parse(localStorage.getItem(META_KEY)||'null'); if(m&&typeof m==='object') FILE={...FILE,...m}; }catch(e){}
 
 /* ---------- angka & format ---------- */
+function liveRp(inp){
+  var v=inp.value, pos=inp.selectionStart==null?v.length:inp.selectionStart;
+  var before=v.slice(0,pos).replace(/[^\d,]/g,'').length;
+  var s=v.replace(/[^\d,]/g,''), i=s.indexOf(',');
+  var ip=i<0?s:s.slice(0,i), dp=i<0?null:s.slice(i+1).replace(/,/g,'');
+  ip=ip.replace(/^0+(?=\d)/,'');
+  var out=ip.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+(dp!==null?','+dp:'');
+  if(out===v) return;
+  inp.value=out;
+  var c=0,p=0; while(p<out.length && c<before){ if(/[\d,]/.test(out[p])) c++; p++; }
+  try{ inp.setSelectionRange(p,p); }catch(e){}
+}
+
 function num(v){
   if(typeof v==='number') return isFinite(v)?v:0;
   let t=String(v??'').trim().replace(/[^\d,.\-]/g,'');
@@ -1128,6 +1141,7 @@ document.getElementById('btnDup').addEventListener('click',()=>{
   renderStatic(); update(); applyBI();
   renderFileState(`Disalin dari ${old} ke nomor ${S.doc.nomor}, tanggal diganti ke hari ini. Ganti nama customer bila untuk grup lain, lalu Simpan file.`);
 });
+form.addEventListener('input',e=>{ if(e.target.classList&&e.target.classList.contains('money')) liveRp(e.target); },true);
 form.addEventListener('input',onEdit);
 form.addEventListener('change',onEdit);
 form.addEventListener('submit',e=>e.preventDefault());
