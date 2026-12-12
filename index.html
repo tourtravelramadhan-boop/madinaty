@@ -287,6 +287,8 @@ select.btn{appearance:none;-webkit-appearance:none;padding-right:16px}
 .pv iframe{width:100%;height:100%;border:0;background:#fff;border-radius:8px}
 #printArea{display:none}
 .pdfDoc{width:730px;background:#fff}
+.lapPdf{width:794px;padding:0 32px;background:#fff;color:#111}
+.lapPdf .card{box-shadow:none;border:1px solid #e3e3e8;margin-bottom:12px!important}
 .pdfDoc .doc{font-size:11px;box-shadow:none;border:0}
 .pdfDoc .docmeta{grid-template-columns:repeat(4,1fr)}
 .pdfDoc .doc3{grid-template-columns:repeat(3,1fr)}
@@ -973,7 +975,7 @@ function csvManifest(id){
   var g=rec('Grup',id), js=jamaahUrut(g.Kode);
   var rows=[['No','Nama','Jenis Kelamin','Tgl Lahir','No Paspor','Tipe Kamar','Kamar','No HP']].concat(js.map(function(j,i){ return [i+1,j.Nama,j['Jenis Kelamin']||'',j['Tgl Lahir']||'',j['No Paspor']||'',j['Tipe Kamar']||'',j.Kamar||'',j['No HP']||'']; }));
   var s='﻿'+rows.map(function(r){ return r.map(function(c){ c=String(c); return /[",;\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c; }).join(','); }).join('\n');
-  unduhUrl(URL.createObjectURL(new Blob([s],{type:'text/csv'})),'Manifest '+g['Nama Grup']+'.csv');
+  bagikanFile(new Blob([s],{type:'text/csv'}),'Manifest '+g['Nama Grup']+'.csv','text/csv');
 }
 function cetakPrint(jenis,id){
   var g=rec('Grup',id), html=jenis==='pif'?pifHtml(g):(jenis==='manifest'?manifestHtml(g):roomlistHtml(g));
@@ -1163,7 +1165,7 @@ function vLaporan(){
   var t=today();
   if(!ST.lap) ST.lap={dari:t.slice(0,8)+'01', sampai:t, akun:'', grup:''};
   var f=ST.lap;
-  setTop('Laporan','Arus kas, rekap kategori dan laba-rugi per grup','<button class="btn" onclick="window.print()">'+ic('print',16)+'Cetak / PDF</button><button class="btn" onclick="csv()">'+ic('dl',16)+'CSV</button>');
+  setTop('Laporan','Arus kas, rekap kategori dan laba-rugi per grup','<button class="btn" onclick="cetakLaporan()">'+ic('print',16)+'Cetak / PDF</button><button class="btn" onclick="csv()">'+ic('dl',16)+'CSV</button>');
   var preset=function(lbl,a,b){return '<button class="chip'+(f.dari===a&&f.sampai===b?' on':'')+'" onclick="ST.lap.dari=\''+a+'\';ST.lap.sampai=\''+b+'\';render()">'+lbl+'</button>';};
   var d=pd(t), m1=iso(new Date(d.getFullYear(),d.getMonth()-1,1)), m1e=iso(new Date(d.getFullYear(),d.getMonth(),0));
   var h='<div class="card noprint" style="margin-bottom:16px"><div class="chips" style="margin-bottom:10px">'+preset('Bulan ini',t.slice(0,8)+'01',t)+preset('Bulan lalu',m1,m1e)+preset('Tahun ini',t.slice(0,4)+'-01-01',t)+preset('30 hari',addD(t,-29),t)+'</div>'+
@@ -1200,7 +1202,30 @@ function csv(){
   var lines=[['Tanggal','Jenis','Akun','Kategori','Grup','Keterangan','Mata Uang','Nominal','Kurs','Nominal IDR','Saldo']];
   R.rows.forEach(function(k){lines.push([k.Tanggal,k.Jenis,k.Akun,k.Kategori,k.Grup,k.Keterangan,k['Mata Uang'],k.Nominal,k.Kurs,k['Nominal IDR'],k._s]);});
   var blob=new Blob(['﻿'+lines.map(function(r){return r.map(q).join(',');}).join('\n')],{type:'text/csv'});
-  var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='Madinaty-kas-'+f.dari+'_'+f.sampai+'.csv'; document.body.appendChild(a); a.click(); a.remove();
+  bagikanFile(blob,'Madinaty-kas-'+f.dari+'_'+f.sampai+'.csv','text/csv');
+}
+function bagikanFile(blob,nama,type){
+  var file=null; try{ file=new File([blob],nama,{type:type}); }catch(e){}
+  if(file && navigator.canShare && navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:nama}).catch(function(e){ if(!e||e.name!=='AbortError') unduhBlob({blob:blob,nama:nama}); });
+  } else unduhBlob({blob:blob,nama:nama});
+}
+function cetakLaporan(){
+  var f=ST.lap||{}, nama='Laporan Madinaty '+f.dari+' sd '+f.sampai+'.pdf';
+  toast('Menyiapkan PDF…');
+  var box=document.createElement('div');
+  muatH2P().then(function(){
+    box.className='lapPdf';
+    box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px"><div><div style="font-size:22px;font-weight:800">Laporan keuangan</div><div style="color:#666;font-size:13px">Madinaty · '+tgl(f.dari)+' – '+tgl(f.sampai)+(f.akun?' · '+esc(f.akun):'')+(f.grup?' · '+esc(f.grup):'')+'</div></div><div style="color:#999;font-size:11px">Dicetak '+tgl(today())+'</div></div>'+document.getElementById('view').innerHTML;
+    box.querySelectorAll('.noprint,button,.eye').forEach(function(e){ e.remove(); });
+    var opt={margin:[24,0,24,0],filename:nama,image:{type:'jpeg',quality:0.95},html2canvas:{scale:2,backgroundColor:'#ffffff',scrollX:0,scrollY:0,windowWidth:794},
+      jsPDF:{unit:'px',format:[794,1122],orientation:'portrait',hotfixes:['px_scaling']},pagebreak:{mode:['css'],avoid:['.card','tr']}};
+    return html2pdf().set(opt).from(box).outputPdf('blob');
+  }).then(function(blob){
+    box.remove(); window.__PDF={blob:blob,nama:nama};
+    openModal('Laporan siap','<div class="t2" style="white-space:normal;font-size:14px"><b>'+esc(nama)+'</b> sudah dibuat. Tekan <b>Simpan / Bagikan</b>, lalu pilih Simpan ke File, atau kirim lewat WhatsApp.</div>',
+      '<button class="btn" onclick="closeModal()">Tutup</button><span style="flex:1"></span><button class="btn p" onclick="simpanPdf()">'+ic('dl',16)+'Simpan / Bagikan</button>');
+  }).catch(function(e){ box.remove(); toast('PDF gagal dibuat: '+(e&&e.message||e),true); });
 }
 
 /* ================= FORMS ================= */
