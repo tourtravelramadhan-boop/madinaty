@@ -260,6 +260,11 @@ select.btn{appearance:none;-webkit-appearance:none;padding-right:16px}
 .task:last-child{border-bottom:0}
 .task input{width:22px;height:22px;accent-color:var(--blue);flex:none}
 .task.ok .t1{text-decoration:line-through;color:var(--mut)}
+.tkon{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.tkon .nm{font-size:12.5px;color:var(--ink);font-weight:600;margin-right:2px;cursor:pointer}
+.kb{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;text-decoration:none;background:var(--blue2);color:var(--blue)}
+.kb.wa{background:#e6f6ec;color:#1f9d55}
+.kadd{border:0;background:none;padding:4px 0 0;font:inherit;font-size:12.5px;font-weight:600;color:var(--blue);cursor:pointer}
 .addrow{display:flex;gap:8px;margin-bottom:10px}
 .addrow input{flex:1;font:inherit;border:0;background:var(--soft,#f2f2f7);border-radius:12px;padding:11px 13px;outline:0}
 .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
@@ -368,6 +373,7 @@ var P = {
   out:'<path d="M12 5v14M5 12l7-7 7 7"/>',
   doc:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
   refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  wa:'<path d="M4 20l1.4-4A8 8 0 1 1 8.3 19z"/>',
   phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   chev:'<path d="m9 6 6 6-6 6"/>',
   eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -691,7 +697,7 @@ var GT_VIEW = {
     var sel=ts.filter(function(t){return t.Status==='Selesai';}).length;
     var b='<div class="addrow"><input id="tgIn" placeholder="Tambah tugas baru…" onkeydown="if(event.key===\'Enter\')tambahTugas(\''+g.ID+'\')"><button class="btn p" onclick="tambahTugas(\''+g.ID+'\')">'+ic('plus',16)+'</button></div>';
     if(ts.length) b+='<div class="t2" style="margin-bottom:4px">'+sel+' dari '+ts.length+' selesai</div><div class="steps'+(sel===ts.length?' done':'')+'" style="margin-top:0">'+ts.map(function(t,i){return '<i class="'+(i<sel?'on':'')+'"></i>';}).join('')+'</div>';
-    b+= ts.length? ts.map(function(t){ var ok=t.Status==='Selesai'; return '<div class="task'+(ok?' ok':'')+'"><input type="checkbox"'+(ok?' checked':'')+' onchange="centangTugas(\''+g.ID+'\',\''+t.ID+'\',this.checked)"><div class="grow"><div class="t1" style="white-space:normal">'+esc(t.Judul)+'</div>'+(function(){ var jd=tgJadwal(t,g), x=[jd.d?tgl(jd.d,true):'',jd.x].filter(Boolean).join(' · '); return x?'<div class="t2" style="white-space:normal">'+esc(x)+'</div>':''; })()+'</div><button class="ibtn d" onclick="if(yakin(this))hapusLog(\''+g.ID+'\',\''+t.ID+'\',\'tugas\')">'+ic('trash',16)+'</button></div>'; }).join('')
+    b+= ts.length? ts.map(function(t){ var ok=t.Status==='Selesai'; return '<div class="task'+(ok?' ok':'')+'"><input type="checkbox"'+(ok?' checked':'')+' onchange="centangTugas(\''+g.ID+'\',\''+t.ID+'\',this.checked)"><div class="grow"><div class="t1" style="white-space:normal">'+esc(t.Judul)+'</div>'+(function(){ var jd=tgJadwal(t,g), x=[jd.d?tgl(jd.d,true):'',jd.x].filter(Boolean).join(' · '); return x?'<div class="t2" style="white-space:normal">'+esc(x)+'</div>':''; })()+kontakTugas(g,t)+'</div><button class="ibtn d" onclick="if(yakin(this))hapusLog(\''+g.ID+'\',\''+t.ID+'\',\'tugas\')">'+ic('trash',16)+'</button></div>'; }).join('')
       : '<div class="empty">Belum ada tugas.</div><div style="text-align:center"><button class="btn" onclick="isiTugasStd(\''+g.ID+'\',this)">Pakai daftar tugas standar</button></div>';
     return {b:b};
   },
@@ -777,6 +783,29 @@ function tgJadwal(t,g){ var m=String(t.Isi||'').match(/^(\d{4}-\d{2}-\d{2})\s*(?
 function seedTugas(kode){ var p=Promise.resolve(); TUGAS_STD.forEach(function(t){ p=p.then(function(){ return call('simpan','Log',{Grup:kode,Jenis:'Tugas',Judul:t,Status:'Belum'}).then(function(d){ D=d; }); }); }); return p; }
 function simpanLog(o,id,tab,msg){ return call('simpan','Log',o).then(function(d){ D=d; render(); openGrup(id,tab); if(msg) toast(msg); }).catch(function(e){ toast(e.message||e,true); }); }
 function tambahTugas(id){ var i=document.getElementById('tgIn'), v=(i.value||'').trim(); if(!v) return; i.disabled=true; simpanLog({Grup:rec('Grup',id).Kode,Jenis:'Tugas',Judul:v,Status:'Belum'},id,'tugas'); }
+function waNum(n){ var d=String(n||'').replace(/[^\d+]/g,''); if(!d) return ''; if(d.charAt(0)==='+') return d.slice(1).replace(/\D/g,''); d=d.replace(/\D/g,''); if(d.indexOf('00')===0) return d.slice(2); if(/^05\d{8}$/.test(d)) return '966'+d.slice(1); if(d.charAt(0)==='0') return '62'+d.slice(1); return d; }
+function kontakTugas(g,t){
+  var nm=String(t.Kontak||'').trim(), no=String(t['No Kontak']||'').trim(), w=waNum(no);
+  if(!nm && !no) return '<button class="kadd" onclick="formKontak(\''+g.ID+'\',\''+t.ID+'\')">+ Kontak</button>';
+  return '<div class="tkon"><span class="nm" onclick="formKontak(\''+g.ID+'\',\''+t.ID+'\')">'+ic('phone',13)+' '+esc(nm||no)+'</span>'+(w?'<a class="kb wa" href="https://wa.me/'+w+'" target="_blank" rel="noopener">'+ic('wa',13)+'Chat</a><a class="kb" href="tel:+'+w+'">'+ic('phone',13)+'Telp</a>':'')+'</div>';
+}
+function daftarKontak(){ var m={}; tblD('Log').forEach(function(l){ var n=String(l.Kontak||'').trim(); if(n && l['No Kontak']) m[n]=String(l['No Kontak']); }); return m; }
+function formKontak(id,tid){
+  var t=rec('Log',tid), m=daftarKontak();
+  window._kon=m;
+  var b='<div class="t2" style="white-space:normal;margin-bottom:10px">'+esc(t.Judul)+'</div><div class="form">'+
+    fld({k:'Kontak',l:'Nama / vendor',full:1,list:'dlKontak',ph:'mis. Pak Ahmad (bus)',on:'konIsi(this)'},t.Kontak)+
+    fld({k:'No Kontak',l:'Nomor WhatsApp',t:'tel',full:1,ph:'mis. +966 5x xxx xxxx',hint:'Pakai kode negara (+966 / +62) supaya tombol Chat WhatsApp langsung jalan.'},t['No Kontak'])+
+    '</div>'+datalist('dlKontak',Object.keys(m));
+  openModal('Kontak tugas',b,(t.Kontak||t['No Kontak']?'<button class="btn d" onclick="if(yakin(this))simpanKontak(\''+id+'\',\''+tid+'\',1)">'+ic('trash',16)+'</button>':'')+'<button class="btn" onclick="openGrup(\''+id+'\',\'tugas\')">Batal</button><span style="flex:1"></span><button class="btn p" onclick="simpanKontak(\''+id+'\',\''+tid+'\')">Simpan</button>');
+}
+function konIsi(el){ var n=(window._kon||{})[el.value.trim()], no=document.getElementById('f_No_Kontak'); if(n && no && !no.value) no.value=n; }
+function simpanKontak(id,tid,hapus){
+  var c=hapus?{Kontak:'','No Kontak':''}:collect(); var t=rec('Log',tid), o={};
+  Object.keys(t).forEach(function(k){o[k]=t[k];}); o.Kontak=c.Kontak||''; o['No Kontak']=c['No Kontak']||'';
+  var btn=document.querySelector('#mFoot .btn.p'); if(btn){btn.disabled=true;btn.textContent='Menyimpan…';}
+  simpanLog(o,id,'tugas',hapus?'Kontak dihapus':'Kontak disimpan');
+}
 function centangTugas(id,tid,ok){ var t=rec('Log',tid); var o={}; Object.keys(t).forEach(function(k){o[k]=t[k];}); o.Status=ok?'Selesai':'Belum'; simpanLog(o,id,'tugas'); }
 function hapusLog(id,lid,tab){ call('hapus','Log',lid).then(function(d){ D=d; render(); openGrup(id,tab); toast('Dihapus'); }).catch(function(e){ toast(e.message||e,true); }); }
 function isiTugasStd(id,btn){
