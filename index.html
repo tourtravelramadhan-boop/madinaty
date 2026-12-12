@@ -608,7 +608,7 @@ var TAHAP = {
 };
 var DOK_KAT = ['Passport','Manifest','Roomlist','Package Info','Ticket Flight','Train Ticket','Visa','Bus','Hotel Voucher','Lainnya'];
 var GTABS = [['info','Info'],['inv','Invoice'],['pif','PIF'],['manifest','Manifest'],['roomlist','Roomlist'],['tugas','Tugas'],['dok','Dokumen'],['bagasi','Bagasi'],['insiden','Insiden'],['riwayat','Riwayat']];
-var TUGAS_STD = ['Terima manifest & paspor','Ajukan visa','Kirim roomlist ke hotel','Konfirmasi bus & jadwal','Input & lapor Siskopatuh','Konfirmasi hotel Madinah','Konfirmasi hotel Makkah','Briefing muthawwif','Siapkan snack & air','Kirim PIF ke tim lapangan'];
+var TUGAS_STD = ['Terima manifest & paspor','Ajukan visa','Input & lapor Siskopatuh','Kirim roomlist ke hotel','Konfirmasi hotel Madinah','Konfirmasi hotel Makkah','Konfirmasi bus & jadwal','Briefing muthawwif','Kirim PIF ke tim lapangan','Handling kedatangan bandara','Meal box kedatangan','Check in hotel Madinah','Jadwal Raudhah','Snack city tour Madinah','Check out hotel Madinah','Snack antar kota','Check in hotel Makkah','Snack Makkah','Check out hotel Makkah','Meal box kepulangan','Handling kepulangan bandara'];
 var CUR_G = null;
 var BLN_EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function tblD(t){ return (D && D[t]) || []; }
@@ -687,11 +687,11 @@ var GT_VIEW = {
     return {b:b, f: js.length?'<span style="flex:1"></span><button class="btn p" onclick="cetakDok(\'roomlist\',\''+g.ID+'\')">'+ic('dl',16)+'Unduh PDF</button>':''};
   },
   tugas: function(g){
-    var ts=logGrup(g.Kode,'Tugas').sort(function(a,b){ return (a.Status==='Selesai')-(b.Status==='Selesai') || String(a.ID).localeCompare(String(b.ID)); });
+    var ts=logGrup(g.Kode,'Tugas').sort(function(a,b){ return tgJadwal(a,g).d.localeCompare(tgJadwal(b,g).d) || tgStdIdx(a)-tgStdIdx(b) || String(a.ID).localeCompare(String(b.ID)); });
     var sel=ts.filter(function(t){return t.Status==='Selesai';}).length;
     var b='<div class="addrow"><input id="tgIn" placeholder="Tambah tugas baru…" onkeydown="if(event.key===\'Enter\')tambahTugas(\''+g.ID+'\')"><button class="btn p" onclick="tambahTugas(\''+g.ID+'\')">'+ic('plus',16)+'</button></div>';
     if(ts.length) b+='<div class="t2" style="margin-bottom:4px">'+sel+' dari '+ts.length+' selesai</div><div class="steps'+(sel===ts.length?' done':'')+'" style="margin-top:0">'+ts.map(function(t,i){return '<i class="'+(i<sel?'on':'')+'"></i>';}).join('')+'</div>';
-    b+= ts.length? ts.map(function(t){ var ok=t.Status==='Selesai'; return '<div class="task'+(ok?' ok':'')+'"><input type="checkbox"'+(ok?' checked':'')+' onchange="centangTugas(\''+g.ID+'\',\''+t.ID+'\',this.checked)"><div class="grow"><div class="t1" style="white-space:normal">'+esc(t.Judul)+'</div>'+(t.Isi?'<div class="t2">'+esc(t.Isi)+'</div>':'')+'</div><button class="ibtn d" onclick="if(yakin(this))hapusLog(\''+g.ID+'\',\''+t.ID+'\',\'tugas\')">'+ic('trash',16)+'</button></div>'; }).join('')
+    b+= ts.length? ts.map(function(t){ var ok=t.Status==='Selesai'; return '<div class="task'+(ok?' ok':'')+'"><input type="checkbox"'+(ok?' checked':'')+' onchange="centangTugas(\''+g.ID+'\',\''+t.ID+'\',this.checked)"><div class="grow"><div class="t1" style="white-space:normal">'+esc(t.Judul)+'</div>'+(function(){ var jd=tgJadwal(t,g), x=[jd.d?tgl(jd.d,true):'',jd.x].filter(Boolean).join(' · '); return x?'<div class="t2" style="white-space:normal">'+esc(x)+'</div>':''; })()+'</div><button class="ibtn d" onclick="if(yakin(this))hapusLog(\''+g.ID+'\',\''+t.ID+'\',\'tugas\')">'+ic('trash',16)+'</button></div>'; }).join('')
       : '<div class="empty">Belum ada tugas.</div><div style="text-align:center"><button class="btn" onclick="isiTugasStd(\''+g.ID+'\',this)">Pakai daftar tugas standar</button></div>';
     return {b:b};
   },
@@ -750,6 +750,31 @@ function simpanProses(id,j,btn){
 function simpanBagasi(id){ simpanGrup(id,{'Jumlah Koper':el('Jumlah Koper').value,'Catatan Bagasi':el('Catatan Bagasi').value},'bagasi'); }
 
 /* ---- tugas & insiden ---- */
+function tgStdIdx(t){ var n=String(t.Judul||'').trim().toLowerCase(); for(var i=0;i<TUGAS_STD.length;i++) if(TUGAS_STD[i].toLowerCase()===n) return i; return 999; }
+function tgAuto(judul,g){
+  if(!g) return {d:'',x:''};
+  var n=String(judul||'').trim().toLowerCase(), p=pifOf(g), J=function(a){ return a.filter(Boolean).join(', '); };
+  var tr=(p.transport.length?p.transport:trOtomatis(g)).slice().sort(function(a,b){ return String(a.t||'').localeCompare(String(b.t||'')) || String(a.j||'').localeCompare(String(b.j||'')); });
+  var hs=['Madinah','Makkah'].filter(function(c){return g['Hotel '+c]||g['Check-in '+c];}).sort(function(a,b){ return String(g['Check-in '+a]||'9').localeCompare(String(g['Check-in '+b]||'9')); });
+  var trTgl=function(d){ for(var i=0;i<tr.length;i++) if(tr[i].t===d) return tr[i]; return null; };
+  var pax=function(d){ for(var i=0;i<p.snack.length;i++) if(p.snack[i].t===d && p.snack[i].pax) return p.snack[i].pax+' pax'; return ''; };
+  var tour=function(c){ var a=g['Check-in '+c]||'', b=g['Check-out '+c]||'', r=null;
+    tr.forEach(function(x){ if(r||!/city\s*tour|ziarah/i.test(x.info||'')) return; if(new RegExp(c,'i').test(x.info||'') || (a && x.t>=a && (!b || x.t<=b))) r=x; }); return r; };
+  var pindah=hs.length===2? (g['Check-out '+hs[0]]||g['Check-in '+hs[1]]||'') : '';
+  var akhir=hs.length? (g['Check-out '+hs[hs.length-1]]||g['Tgl Pulang']||'') : (g['Tgl Pulang']||'');
+  var m;
+  if(n==='handling kedatangan bandara') return {d:g['Tgl Tiba']||'',x:J([g['Jam Tiba']?'Tiba '+g['Jam Tiba']:'',g['Penerbangan Tiba'],g['Bandara Tiba']])};
+  if(n==='meal box kedatangan') return {d:g['Tgl Tiba']||'',x:p.makanTiba||''};
+  if(n==='meal box kepulangan') return {d:akhir,x:p.makanPulang||''};
+  if(n==='handling kepulangan bandara') return {d:akhir,x:J([g['Tgl Pulang']||g['Jam Pulang']?'Pesawat '+[g['Tgl Pulang']&&g['Tgl Pulang']!==akhir?tglS(g['Tgl Pulang']):'',g['Jam Pulang']||''].filter(Boolean).join(' '):'',g['Penerbangan Pulang'],g['Bandara Pulang']])};
+  if((m=n.match(/^check (in|out) hotel (madinah|makkah)$/))){ var c=m[2]==='madinah'?'Madinah':'Makkah', d=g[(m[1]==='in'?'Check-in ':'Check-out ')+c]||''; var x=g['Hotel '+c]||''; if(m[1]==='out'){ var b=trTgl(d); if(b&&b.j) x=J([x,'bus '+b.j]); } return {d:d,x:x}; }
+  if(n==='snack antar kota') return {d:pindah,x:J([hs.length===2?hs[0]+' → '+hs[1]:'',pax(pindah)])};
+  if((m=n.match(/^snack (?:city tour )?(madinah|makkah)$/))){ var t=tour(m[1]==='madinah'?'Madinah':'Makkah'); return t?{d:t.t||'',x:J([t.j?'City tour '+t.j:'City tour',pax(t.t)])}:{d:'',x:''}; }
+  if(n==='jadwal raudhah'){ var r=p.manasik.filter(function(x){return /raud|rawd/i.test(x.p||'');})[0]; return r?{d:r.t||'',x:r.f||''}:{d:'',x:''}; }
+  return {d:'',x:''};
+}
+function tgJadwal(t,g){ var m=String(t.Isi||'').match(/^(\d{4}-\d{2}-\d{2})\s*(?:·\s*)?([\s\S]*)$/); if(m) return {d:m[1],x:m[2]}; var a=tgAuto(t.Judul,g); return {d:a.d,x:String(t.Isi||'')||a.x}; }
+function seedTugas(kode){ var p=Promise.resolve(); TUGAS_STD.forEach(function(t){ p=p.then(function(){ return call('simpan','Log',{Grup:kode,Jenis:'Tugas',Judul:t,Status:'Belum'}).then(function(d){ D=d; }); }); }); return p; }
 function simpanLog(o,id,tab,msg){ return call('simpan','Log',o).then(function(d){ D=d; render(); openGrup(id,tab); if(msg) toast(msg); }).catch(function(e){ toast(e.message||e,true); }); }
 function tambahTugas(id){ var i=document.getElementById('tgIn'), v=(i.value||'').trim(); if(!v) return; i.disabled=true; simpanLog({Grup:rec('Grup',id).Kode,Jenis:'Tugas',Judul:v,Status:'Belum'},id,'tugas'); }
 function centangTugas(id,tid,ok){ var t=rec('Log',tid); var o={}; Object.keys(t).forEach(function(k){o[k]=t[k];}); o.Status=ok?'Selesai':'Belum'; simpanLog(o,id,'tugas'); }
@@ -757,7 +782,7 @@ function hapusLog(id,lid,tab){ call('hapus','Log',lid).then(function(d){ D=d; re
 function isiTugasStd(id,btn){
   var k=rec('Grup',id).Kode; btn.disabled=true; btn.textContent='Menambahkan…';
   var p=Promise.resolve();
-  TUGAS_STD.forEach(function(t){ p=p.then(function(){ return call('simpan','Log',{Grup:k,Jenis:'Tugas',Judul:t,Status:'Belum'}).then(function(d){ D=d; }); }); });
+  p=seedTugas(k);
   p.then(function(){ render(); openGrup(id,'tugas'); toast('Daftar tugas ditambahkan'); }).catch(function(e){ toast(e.message||e,true); openGrup(id,'tugas'); });
 }
 function formInsiden(id,xid){
@@ -1180,7 +1205,9 @@ function save(table, id){
   var o=collect(); if(id) o.ID=id;
   if(o['Mata Uang'] && o['Mata Uang']!=='IDR' && o.Kurs) localStorage.setItem('kurs_'+o['Mata Uang'],o.Kurs);
   var btn=document.querySelector('#mFoot .btn.p'); if(btn){btn.disabled=true;btn.textContent='Menyimpan…';}
-  return call('simpan',table,o).then(function(d){ D=d; closeModal(); render(); toast('Tersimpan'); }).catch(function(e){ toast(e.message||e,true); if(btn){btn.disabled=false;btn.textContent='Simpan';} });
+  return call('simpan',table,o).then(function(d){ D=d; closeModal(); render(); toast('Tersimpan');
+    if(table==='Grup' && !id && o.Kode && !logGrup(o.Kode,'Tugas').length){ setTimeout(function(){ toast('Menambahkan tugas standar…'); },1500); seedTugas(o.Kode).then(function(){ render(); toast('Tugas standar ditambahkan'); }).catch(function(e){ toast(e.message||e,true); }); }
+  }).catch(function(e){ toast(e.message||e,true); if(btn){btn.disabled=false;btn.textContent='Simpan';} });
 }
 function del(table,id){
   if(!confirmDel(table)) return;
