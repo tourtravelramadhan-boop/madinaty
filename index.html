@@ -796,8 +796,22 @@ function formKontak(id,tid){
   var b='<div class="t2" style="white-space:normal;margin-bottom:10px">'+esc(t.Judul)+'</div><div class="form">'+
     fld({k:'Kontak',l:'Nama / vendor',full:1,list:'dlKontak',ph:'mis. Pak Ahmad (bus)',on:'konIsi(this)'},t.Kontak)+
     fld({k:'No Kontak',l:'Nomor WhatsApp',t:'tel',full:1,ph:'mis. +966 5x xxx xxxx',hint:'Pakai kode negara (+966 / +62) supaya tombol Chat WhatsApp langsung jalan.'},t['No Kontak'])+
-    '</div>'+datalist('dlKontak',Object.keys(m));
+    '</div>'+'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">'+(('contacts' in navigator && 'ContactsManager' in window)?'<button class="btn" type="button" onclick="pilihKontakHp()">'+ic('phone',16)+'Pilih dari kontak HP</button>':'')+'<button class="btn" type="button" onclick="tempelKontak()">Tempel nomor dari WA</button></div><div class="t2" style="white-space:normal;margin-top:6px">Di WhatsApp: buka info kontak, tekan lama nomornya, pilih Salin. Lalu ketuk Tempel di sini.</div>'+datalist('dlKontak',Object.keys(m));
   openModal('Kontak tugas',b,(t.Kontak||t['No Kontak']?'<button class="btn d" onclick="if(yakin(this))simpanKontak(\''+id+'\',\''+tid+'\',1)">'+ic('trash',16)+'</button>':'')+'<button class="btn" onclick="openGrup(\''+id+'\',\'tugas\')">Batal</button><span style="flex:1"></span><button class="btn p" onclick="simpanKontak(\''+id+'\',\''+tid+'\')">Simpan</button>');
+}
+function isiKontak(nama,no){ var a=document.getElementById('f_Kontak'), b=document.getElementById('f_No_Kontak'); if(nama && a && !a.value) a.value=nama; if(no && b) b.value=no; }
+function tempelKontak(){
+  if(!navigator.clipboard || !navigator.clipboard.readText){ toast('Tempel manual: tekan lama kolom nomor lalu pilih Tempel',true); var b=document.getElementById('f_No_Kontak'); if(b) b.focus(); return; }
+  navigator.clipboard.readText().then(function(tx){
+    tx=String(tx||''); var m=tx.match(/\+?\d[\d\s\-().]{6,}\d/);
+    if(!m){ toast('Tidak ada nomor di clipboard',true); return; }
+    var nama=tx.replace(m[0],'').replace(/[\r\n]+/g,' ').replace(/[:~\-–]+/g,' ').replace(/\s+/g,' ').trim();
+    isiKontak(nama.length<=40?nama:'', m[0].replace(/[\s\-().]/g,''));
+    toast('Nomor ditempel');
+  }).catch(function(){ toast('Izinkan akses tempel, atau tekan lama kolom nomor lalu pilih Tempel',true); });
+}
+function pilihKontakHp(){
+  navigator.contacts.select(['name','tel'],{multiple:false}).then(function(r){ var c=r&&r[0]; if(!c) return; isiKontak((c.name||[])[0]||'',String((c.tel||[])[0]||'').replace(/[\s\-().]/g,'')); }).catch(function(){});
 }
 function konIsi(el){ var n=(window._kon||{})[el.value.trim()], no=document.getElementById('f_No_Kontak'); if(n && no && !no.value) no.value=n; }
 function simpanKontak(id,tid,hapus){
