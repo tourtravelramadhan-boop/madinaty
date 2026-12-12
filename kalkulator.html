@@ -67,6 +67,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:50
 input,select,textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--surface-2);border:0;border-radius:12px;padding:10px 12px;width:100%;min-width:0;outline:0}
 input:focus,select:focus,textarea:focus{box-shadow:0 0 0 2px var(--accent) inset;background:#fff}
 input[type="checkbox"]{width:auto;accent-color:var(--accent)}
+input[type="date"]{display:block;box-sizing:border-box;max-width:100%;-webkit-appearance:none;appearance:none;height:44px;line-height:24px;text-align:left}
+input[type="date"]::-webkit-date-and-time-value{text-align:left;min-height:24px}
 input.num,input.money{font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
 textarea{min-height:76px;resize:vertical}
 .check{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;color:var(--ink)}
