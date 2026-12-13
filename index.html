@@ -10,6 +10,31 @@
 <link rel="icon" href="icons/icon-32.png">
 <script src="config.js"></script>
 <script src="api.js"></script>
+<script>
+/* ===== Mode lihat saja (PIN lihat): sembunyikan semua tombol ubah/tambah/hapus ===== */
+(function(){
+  function ro(){ try{ return !!(JSON.parse(localStorage.getItem('mdn_auth')||'null')||{}).lihat; }catch(e){ return false; } }
+  var RX=/\b(form[A-Z]\w*|save|del|unggah|terima\w*|tempelKontak|tambahTugas|simpan(?!Pdf)\w*|pilihKontakHp|isiTugasStd|isiTrOtomatis|bayarHutang|quickAdd|hapus\w*|centangTugas|kursSimpan|kursEdit)\(/;
+  function sapu(root){
+    if(!ro()) return;
+    document.documentElement.classList.add('ro');
+    (root.querySelectorAll?root:document).querySelectorAll('[onclick],[onchange],[onkeydown]').forEach(function(el){
+      var c=(el.getAttribute('onclick')||'')+' '+(el.getAttribute('onchange')||'')+' '+(el.getAttribute('onkeydown')||'');
+      if(!RX.test(c)) return;
+      if(el.matches('input[type=checkbox]')){ el.disabled=true; el.removeAttribute('onchange'); return; }
+      if(el.classList.contains('procrow')||el.classList.contains('nm')||el.classList.contains('row')){ el.removeAttribute('onclick'); el.style.cursor='default'; return; }
+      el.style.display='none';
+    });
+  }
+  window.mdnRO=ro;
+  document.addEventListener('DOMContentLoaded',function(){
+    if(!ro()) return;
+    var b=document.createElement('div'); b.className='roBadge'; b.textContent='Mode lihat saja'; document.body.appendChild(b);
+    sapu(document);
+    new MutationObserver(function(){ sapu(document); }).observe(document.body,{childList:true,subtree:true});
+  });
+})();
+</script>
 <meta name="theme-color" content="#9fcdff">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -398,6 +423,9 @@ body::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none
 }
 .nav.on{background:linear-gradient(160deg,rgba(40,110,255,.92),rgba(0,54,204,.88));box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
 .card.hero{background:radial-gradient(120% 90% at 100% 0%,rgba(110,185,255,.55),transparent 55%),radial-gradient(90% 80% at 0% 100%,rgba(0,20,110,.45),transparent 60%),linear-gradient(150deg,rgba(20,80,230,.80),rgba(10,42,143,.74));border:1px solid rgba(255,255,255,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,40,160,.26)}
+html.ro .fab,html.ro .tiles,html.ro .hTune{display:none!important}
+html.ro .bnav{right:16px}
+.roBadge{position:fixed;top:calc(env(safe-area-inset-top,0px) + 2px);left:50%;transform:translateX(-50%);z-index:60;font-size:12px;font-weight:700;color:#0036cc;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.75);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.8);box-shadow:0 4px 14px rgba(24,52,130,.12);pointer-events:none}
 </style>
 </head>
 <body>

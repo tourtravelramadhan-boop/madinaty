@@ -11,6 +11,7 @@
   function jalan(fn, args, ok, no) {
     if (fn === 'appUrl') { setTimeout(function () { ok && ok(new URL('./', location.href).href); }); return; }
     var a = auth();
+    if (a && a.lihat && /^(simpan|hapus|kursSet|unggahFile)$/.test(fn)) { setTimeout(function () { no && no(new Error('Mode lihat saja: data tidak bisa diubah.')); }); return; }
     if (!a) { antre.push([fn, args, ok, no]); login(); return; }
     kirim(fn, args, a).then(function (r) {
       if (r.ok) { ok && ok(r.data); return; }
@@ -57,7 +58,8 @@
         kirim('cek', [], a).then(function (r) {
           b.disabled = false; b.textContent = 'Masuk';
           if (!r.ok) { er.textContent = r.error || 'Gagal masuk.'; return; }
-          localStorage.setItem(KEY, JSON.stringify(a)); localStorage.setItem('mdn_nama', JSON.stringify(a.nama));
+          a.lihat = !!(r.data && r.data.lihat); localStorage.setItem(KEY, JSON.stringify(a));
+          if (a.lihat) { location.reload(); return; } localStorage.setItem('mdn_nama', JSON.stringify(a.nama));
           box.style.display = 'none';
           var q = antre; antre = []; q.forEach(function (x) { jalan(x[0], x[1], x[2], x[3]); });
         }).catch(function () { b.disabled = false; b.textContent = 'Masuk'; er.textContent = 'Tidak bisa terhubung ke server.'; });
