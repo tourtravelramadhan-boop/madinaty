@@ -552,7 +552,7 @@ function keuGrup(g){
   return { pendapatan:pendapatan, masuk:masuk, piutang:Math.max(0,pendapatan-masuk), biaya:biaya,
            hutang:sum(hs,function(h){return Math.max(0,infoHutang(h).sisa);}), laba:pendapatan-biaya };
 }
-function rincianBiaya(g){
+function biayaItems(g){
   var it=[];
   D.Hutang.filter(function(h){return h.Grup===g.Kode;}).forEach(function(h){ var i=infoHutang(h);
     var kk=(D.daftar['Kategori Keluar']||[]).filter(function(c){ return c!=='Lain-lain' && (String(h.Keterangan||'')+' '+String(h.Pihak||'')).toLowerCase().indexOf(String(c).split(/[ \/&]/)[0].toLowerCase())>=0; })[0];
@@ -561,6 +561,10 @@ function rincianBiaya(g){
   D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Keluar' && !k['Hutang ID'];}).forEach(function(k){
     it.push({kat:k.Kategori||'Lain-lain', t:k.Keterangan||k.Kategori||'Pengeluaran', s:[k.Akun, k.Tanggal?tglS(k.Tanggal):''].filter(Boolean).join(' · '),
       n:Number(k['Nominal IDR'])||0, sisa:0, st:['Dibayar','g'], go:"formKas('"+k.ID+"')"}); });
+  return it;
+}
+function rincianBiaya(g){
+  var it=biayaItems(g);
   if(!it.length) return '<div class="sec" style="margin-top:18px">Rincian biaya</div><div class="empty">Belum ada biaya untuk grup ini. Catat lewat Hutang vendor atau transaksi kas keluar dengan grup ini.</div>';
   var tot=sum(it,function(x){return x.n;}), byK={}, ord=[];
   it.forEach(function(x){ if(!byK[x.kat]){byK[x.kat]=[];ord.push(x.kat);} byK[x.kat].push(x); });
@@ -801,7 +805,6 @@ var GT_VIEW = {
     b+='<div class="sec" style="margin-top:18px">Jadwal</div>'+(tl.length?'<div class="timeline">'+tl.map(function(x){return '<div><b>'+esc(x[1])+'</b><small>'+(x[0]?tgl(x[0],true):'')+(x[2]?' · '+esc(x[2]):'')+'</small></div>';}).join('')+'</div>':'<div class="empty">Belum ada jadwal.</div>');
     if(g.Muthawwif||g.Kontak) b+='<div class="t2" style="white-space:normal">'+ic('phone',14)+' '+esc([g.Muthawwif,g.Kontak].filter(Boolean).join(' · '))+'</div>';
     b+='<div class="sec" style="margin-top:18px">Keuangan grup</div><table class="tbl"><tr><td>Nilai penjualan</td><td class="r num">'+money(k.pendapatan)+'</td></tr><tr><td>Sudah diterima</td><td class="r num">'+money(k.masuk)+'</td></tr><tr><td>Sisa tagihan</td><td class="r num" style="color:'+(k.piutang>0?'var(--red)':'inherit')+'">'+money(k.piutang)+'</td></tr><tr><td>Total biaya</td><td class="r num">'+money(k.biaya)+'</td></tr><tr><td>Hutang vendor belum lunas</td><td class="r num">'+money(k.hutang)+'</td></tr><tr><td><b>Estimasi laba</b></td><td class="r num"><b style="color:'+(k.laba<0?'var(--red)':'var(--pri)')+'">'+money(k.laba)+'</b></td></tr></table>';
-    b+=rincianBiaya(g);
     b+='<div class="sec" style="margin-top:18px;justify-content:space-between"><span>Jamaah ('+js.length+')</span><button class="btn sm" onclick="formJamaah(null,\''+esc(g.Kode)+'\')">'+ic('plus',14)+'Jamaah</button></div>';
     var gl=bayarGrupLvl(g);
     b+= js.length? '<div class="list">'+js.map(function(j){ var i=infoJamaah(j); return '<div class="row"><div class="grow"><div class="t1">'+esc(j.Nama)+(j.Status==='Batal'?' <span class="pill r">Batal</span>':'')+'</div><div class="t2">'+esc([j['Tipe Kamar'],j.Kamar?'Kamar '+j.Kamar:'',j['No HP']].filter(Boolean).join(' · ')||'-')+'</div></div><div class="amt num" style="font-size:12.5px">'+(gl?'':i.sisa>0?'<span style="color:var(--red)">Sisa '+rpS(i.sisa)+'</span>':'<span class="pill g">Lunas</span>')+'</div>'+(!gl&&i.sisa>0?'<button class="btn sm" onclick="terimaJamaah(\''+j.ID+'\')">Terima</button>':'')+'<button class="btn sm" onclick="formJamaah(\''+j.ID+'\')">'+ic('edit',14)+'</button></div>'; }).join('')+'</div>'
@@ -1326,6 +1329,12 @@ function vLaporan(){
   var gs=D.Grup.filter(function(g){return g.Status!=='Batal' && (f.grup? g.Kode===f.grup : (g['Tgl Tiba']>=f.dari && g['Tgl Tiba']<=f.sampai));});
   h+='<div class="card mt"><h3>Laba-rugi grup <span class="t2">'+(f.grup?'':'grup yang tiba di periode ini')+'</span></h3>'+(gs.length?'<div class="tblwrap"><table class="tbl"><tr><th>Grup</th><th>Tiba</th><th class="r">Pax</th><th class="r">Penjualan</th><th class="r">Biaya</th><th class="r">Laba</th><th class="r">Piutang</th></tr>'+gs.map(function(g){var k=keuGrup(g);return '<tr><td>'+esc(g['Nama Grup'])+'<div class="t2">'+esc(g.Kode)+'</div></td><td>'+tglS(g['Tgl Tiba'])+'</td><td class="r">'+paxGrup(g)+'</td><td class="r num">'+rp(k.pendapatan)+'</td><td class="r num">'+rp(k.biaya)+'</td><td class="r num" style="color:'+(k.laba<0?'var(--red)':'var(--pri)')+'"><b>'+rp(k.laba)+'</b></td><td class="r num">'+rp(k.piutang)+'</td></tr>';}).join('')+
     (gs.length>1?'<tr><td colspan="3"><b>Total</b></td><td class="r num"><b>'+rp(sum(gs,function(g){return keuGrup(g).pendapatan;}))+'</b></td><td class="r num"><b>'+rp(sum(gs,function(g){return keuGrup(g).biaya;}))+'</b></td><td class="r num"><b>'+rp(sum(gs,function(g){return keuGrup(g).laba;}))+'</b></td><td class="r num"><b>'+rp(sum(gs,function(g){return keuGrup(g).piutang;}))+'</b></td></tr>':'')+'</table></div>':'<div class="empty">Tidak ada grup di periode ini.</div>')+'</div>';
+  // laporan per grup
+  if(D.Grup.length){
+    var gk=ST.lapG||f.grup||(gs[0]&&gs[0].Kode)||D.Grup[0].Kode, gg=D.Grup.filter(function(x){return x.Kode===gk;})[0]||D.Grup[0];
+    h+='<div class="card mt" id="lapGrup"><h3><span>Laporan per grup</span><span class="noprint" style="display:flex;gap:6px"><button class="btn sm" onclick="cetakLapGrup()">'+ic('dl',14)+'PDF</button><button class="btn sm" onclick="csvLapGrup()">'+ic('dl',14)+'CSV</button></span></h3>'+
+      '<div class="f noprint" style="margin-bottom:12px"><select onchange="ST.lapG=this.value;render()">'+D.Grup.map(function(x){return '<option value="'+esc(x.Kode)+'"'+(x.Kode===gg.Kode?' selected':'')+'>'+esc(x.Kode+' · '+x['Nama Grup'])+'</option>';}).join('')+'</select></div>'+lapGrupHtml(gg)+'</div>';
+  }
   // detail transaksi
   h+='<div class="card mt"><h3>Detail transaksi <span class="t2">'+R.rows.length+' baris</span></h3>'+(R.rows.length?'<div class="tblwrap"><table class="tbl"><tr><th>Tanggal</th><th>Keterangan</th><th>Akun</th><th class="r">Masuk</th><th class="r">Keluar</th><th class="r">Saldo</th></tr>'+R.rows.map(function(k){return '<tr><td style="white-space:nowrap">'+tglS(k.Tanggal)+'</td><td>'+esc(k.Keterangan||k.Kategori)+'<div class="t2">'+esc([k.Kategori,k.Grup].filter(Boolean).join(' · '))+'</div></td><td>'+esc(k.Akun)+'</td><td class="r num">'+(k.Jenis==='Masuk'?rp(k['Nominal IDR']):'')+'</td><td class="r num">'+(k.Jenis==='Keluar'?rp(k['Nominal IDR']):'')+'</td><td class="r num">'+rp(k._s)+'</td></tr>';}).join('')+'</table></div>':'<div class="empty">Tidak ada transaksi.</div>')+'</div>';
   return h;
@@ -1350,6 +1359,39 @@ function bagikanFile(blob,nama,type){
   if(file && navigator.canShare && navigator.canShare({files:[file]})){
     navigator.share({files:[file],title:nama}).catch(function(e){ if(!e||e.name!=='AbortError') unduhBlob({blob:blob,nama:nama}); });
   } else unduhBlob({blob:blob,nama:nama});
+}
+function lapGrupHtml(g){
+  var k=keuGrup(g);
+  return '<div class="t2" style="margin-bottom:8px">'+esc(g['Nama Grup'])+' · '+esc(g.Kode)+' · '+paxGrup(g)+' pax · tiba '+tgl(g['Tgl Tiba'])+(g['Tgl Pulang']?' · pulang '+tgl(g['Tgl Pulang']):'')+'</div>'+
+    '<table class="tbl"><tr><td>Nilai penjualan</td><td class="r num">'+rp(k.pendapatan)+'</td></tr><tr><td>Sudah diterima</td><td class="r num">'+rp(k.masuk)+'</td></tr><tr><td>Sisa tagihan</td><td class="r num">'+rp(k.piutang)+'</td></tr><tr><td>Total biaya</td><td class="r num">'+rp(k.biaya)+'</td></tr><tr><td>Hutang vendor belum lunas</td><td class="r num" style="color:'+(k.hutang>0?'var(--red)':'inherit')+'">'+rp(k.hutang)+'</td></tr><tr><td><b>Estimasi laba</b></td><td class="r num"><b style="color:'+(k.laba<0?'var(--red)':'var(--pri)')+'">'+rp(k.laba)+'</b></td></tr></table>'+
+    rincianBiaya(g);
+}
+function lapGrupSel(){ var gk=ST.lapG||(ST.lap&&ST.lap.grup); return D.Grup.filter(function(x){return x.Kode===gk;})[0]||(function(){ var el=document.querySelector('#lapGrup select'); return el? D.Grup.filter(function(x){return x.Kode===el.value;})[0] : D.Grup[0]; })(); }
+function csvLapGrup(){
+  var g=lapGrupSel(); if(!g) return; var q=function(x){x=String(x==null?'':x);return /[",\n;]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x;};
+  var it=biayaItems(g).sort(function(a,b){return a.kat.localeCompare(b.kat);});
+  var lines=[['Grup','Kategori','Item','Keterangan','Nominal IDR','Status','Sisa belum lunas']];
+  it.forEach(function(x){ lines.push([g.Kode+' '+g['Nama Grup'],x.kat,x.t,x.s,x.n,x.sisa>0?'Belum lunas':x.st[0],x.sisa]); });
+  lines.push(['','','','Total',sum(it,function(x){return x.n;}),'',sum(it,function(x){return x.sisa;})]);
+  var blob=new Blob(['﻿'+lines.map(function(r){return r.map(q).join(',');}).join('\n')],{type:'text/csv'});
+  bagikanFile(blob,'Pengeluaran '+g['Nama Grup']+'.csv','text/csv');
+}
+function cetakLapGrup(){
+  var g=lapGrupSel(); if(!g) return; var nama='Laporan pengeluaran '+g['Nama Grup']+'.pdf';
+  toast('Menyiapkan PDF…');
+  var box=document.createElement('div');
+  muatH2P().then(function(){
+    box.className='lapPdf';
+    box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px"><div><div style="font-size:22px;font-weight:800">Laporan pengeluaran grup</div><div style="color:#666;font-size:13px">Madinaty · '+esc(g['Nama Grup'])+' ('+esc(g.Kode)+')</div></div><div style="color:#999;font-size:11px">Dicetak '+tgl(today())+'</div></div><div class="card">'+lapGrupHtml(g)+'</div>';
+    box.querySelectorAll('.noprint,button').forEach(function(e){ e.remove(); });
+    var opt={margin:[24,0,24,0],filename:nama,image:{type:'jpeg',quality:0.95},html2canvas:{scale:2,backgroundColor:'#ffffff',scrollX:0,scrollY:0,windowWidth:794},
+      jsPDF:{unit:'px',format:[794,1122],orientation:'portrait',hotfixes:['px_scaling']},pagebreak:{mode:['css'],avoid:['tr','.row','.rbK']}};
+    return html2pdf().set(opt).from(box).outputPdf('blob');
+  }).then(function(blob){
+    box.remove(); window.__PDF={blob:blob,nama:nama};
+    openModal('Laporan siap','<div class="t2" style="white-space:normal;font-size:14px"><b>'+esc(nama)+'</b> sudah dibuat. Tekan <b>Simpan / Bagikan</b>, lalu pilih Simpan ke File, atau kirim lewat WhatsApp.</div>',
+      '<button class="btn" onclick="closeModal()">Tutup</button><span style="flex:1"></span><button class="btn p" onclick="simpanPdf()">'+ic('dl',16)+'Simpan / Bagikan</button>');
+  }).catch(function(e){ box.remove(); toast('PDF gagal dibuat: '+(e&&e.message||e),true); });
 }
 function cetakLaporan(){
   var f=ST.lap||{}, nama='Laporan Madinaty '+f.dari+' sd '+f.sampai+'.pdf';
