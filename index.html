@@ -1484,8 +1484,9 @@ function formHutang(id){
 }
 
 /* ================= BOOT ================= */
-function reload(){ return call('muatSemua').then(function(d){ D=d; if(d.appUrl) APPURL=d.appUrl; renderNav(); document.getElementById('sheetLink').href=d.sheetUrl; document.getElementById('userBox').textContent=d.user||''; render(); }).catch(function(e){
-  document.getElementById('view').innerHTML='<div class="card"><h3>Belum bisa memuat data</h3><div style="white-space:pre-wrap">'+esc(e.message||e)+'</div></div>'; setTop('Madinaty','',''); }); }
+function muatData(n){ return call('muatSemua').then(function(d){ if(d&&d.Grup) return d; if(n>0) return new Promise(function(r){setTimeout(r,1500);}).then(function(){return muatData(n-1);}); throw new Error('Server belum mengirim data. Tarik ke bawah / buka ulang app untuk mencoba lagi.'); }); }
+function reload(){ return muatData(2).then(function(d){ D=d; if(d.appUrl) APPURL=d.appUrl; renderNav(); document.getElementById('sheetLink').href=d.sheetUrl; document.getElementById('userBox').textContent=d.user||''; render(); }).catch(function(e){
+  document.getElementById('view').innerHTML='<div class="card"><h3>Belum bisa memuat data</h3><div style="white-space:pre-wrap">'+esc(e.message||e)+'</div><button class="btn p" style="margin-top:14px" onclick="reload()">Coba lagi</button></div>'; setTop('Madinaty','',''); }); }
 document.getElementById('fab').innerHTML=ic('plus',26);
 document.getElementById('mX').innerHTML=ic('x',18);
 renderNav(); reload();
