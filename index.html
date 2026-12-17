@@ -430,6 +430,12 @@ html.ro .bnav{right:16px}
 .rbBar i{display:block;height:100%}
 .rbK{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:12px 0 4px;font-weight:600}
 .rbK>span{display:flex;align-items:center;gap:8px}
+.livedot{display:inline-block;width:8px;height:8px;border-radius:9px;background:#34c759;margin-right:7px;box-shadow:0 0 0 0 rgba(52,199,89,.7);animation:lvp 1.6s infinite;vertical-align:1px}
+@keyframes lvp{70%{box-shadow:0 0 0 7px rgba(52,199,89,0)}100%{box-shadow:0 0 0 0 rgba(52,199,89,0)}}
+.lvbar{height:7px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;margin:14px 0 5px}
+.lvbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#9fd0ff,#fff)}
+.lvlg{display:flex;justify-content:space-between;font-size:12px;opacity:.65}
+.card.hero.live{background:radial-gradient(120% 90% at 100% 0%,rgba(80,220,170,.40),transparent 55%),radial-gradient(90% 80% at 0% 100%,rgba(0,40,90,.5),transparent 60%),linear-gradient(150deg,rgba(10,110,140,.85),rgba(10,60,130,.8))}
 </style>
 </head>
 <body>
@@ -673,9 +679,11 @@ function vBeranda(){
   var todayEv=ev.filter(function(e){return e.date===t;});
   var upc=D.Grup.filter(function(g){return statusGrup(g)==='datang' && diff(t,g['Tgl Tiba'])<=14;}).sort(function(a,b){return a['Tgl Tiba'].localeCompare(b['Tgl Tiba']);});
 
+  var live=D.Grup.filter(function(g){return statusGrup(g)==='lapangan';}).sort(function(a,b){return String(a['Tgl Pulang']).localeCompare(String(b['Tgl Pulang']));});
   var h='<div class="hdr"><div class="hdrL"><div class="ava">AR</div><div><div class="hHi">Salam, Azmi</div><div class="hQ">Apa kabar hari ini?</div></div></div><button class="hBell" onclick="var c=document.getElementById(\'naCard\');if(c)c.scrollIntoView({behavior:\'smooth\',block:\'center\'})" aria-label="Perlu tindakan">'+ic('bell',20)+(na.length?'<i></i>':'')+'</button></div>'+
     '<div class="hSearch"><div class="hBox">'+ic('search',18)+'<input placeholder="Cari grup, hotel, penerbangan" onkeydown="if(event.key===\'Enter\'){ST.gQ=this.value;ST.gF=\'all\';nav(\'grup\')}"></div><button class="hTune" onclick="ST.gF=\'all\';nav(\'grup\')" aria-label="Filter grup">'+ic('tune',18)+'</button></div>';
   h+='<div class="grid g2"><div class="grid" style="align-content:start">';
+  if(live.length) h+=live.map(kartuLapangan).join('');
   if(next){ var g=next.g; h+='<div class="card hero" style="cursor:pointer" onclick="openGrup(\''+g.ID+'\')"><div style="display:flex;justify-content:space-between;align-items:center"><span class="eyebrow">Kedatangan berikutnya</span><span class="pill o">'+(next.date===t?'Hari ini':diff(t,next.date)+' hari lagi')+'</span></div><h2>'+esc(g['Nama Grup'])+'</h2><div style="opacity:.7">'+tgl(next.date,true)+' · '+next.pax+' jamaah</div><div class="kv"><span>Penerbangan</span><b>'+esc(g['Penerbangan Tiba']||'-')+'</b><span>Tiba</span><b>'+esc(((g['Jam Tiba']||'')+' '+(g['Bandara Tiba']||'')).trim()||'-')+'</b><span>Hotel</span><b>'+esc(hotelUrut(g)||'-')+'</b><span>Layanan</span><b>'+esc(tagsOf(g.Layanan).join(', ')||'-')+'</b></div></div>'; }
   // tiles
   h+='<div class="tiles">'+[['Transaksi','wallet','formKas()'],['Grup baru','users','formGrup()'],['Hutang','doc','formHutang()']].map(function(x){return '<button class="tile" onclick="'+x[2]+'">'+ic(x[1])+x[0]+'</button>';}).join('')+'<a class="tile" href="'+kalkUrl()+'" >'+ic('calc')+'Kalkulator</a></div>';
@@ -692,6 +700,23 @@ function vBeranda(){
      (upc.length? '<div class="list">'+upc.slice(0,6).map(grupRowMini).join('')+'</div>' : '<div class="empty">Belum ada grup yang dijadwalkan tiba.</div>')+'</div>';
   h+='</div></div>';
   return h;
+}
+function kartuLapangan(g){
+  var t=today(), a=g['Tgl Tiba'], b=g['Tgl Pulang']||a, tot=Math.max(1,diff(a,b)+1), hk=Math.min(tot,diff(a,t)+1), pct=Math.round(hk*100/tot);
+  var hs=['Madinah','Makkah'].filter(function(c){return g['Hotel '+c];});
+  var kota=hs.filter(function(c){ var i=g['Check-in '+c], o=g['Check-out '+c]; return i && i<=t && (!o || t<o); })[0] || (hs.filter(function(c){return g['Check-in '+c] && g['Check-in '+c]<=t;}).pop()) || hs[0] || '';
+  var ev=events().filter(function(e){return e.g===g && e.date>=t;}).sort(function(x,y){return (x.date+(x.time||'')).localeCompare(y.date+(y.time||''));});
+  var nx=ev[0];
+  var ts=logGrup(g.Kode,'Tugas'), sel=ts.filter(function(x){return x.Status==='Selesai';}).length;
+  var hari=ts.filter(function(x){ return x.Status!=='Selesai' && tgJadwal(x,g).d===t; });
+  var lbl=function(e){ var m={tiba:'Kedatangan',pulang:'Kepulangan',ci:'Check-in',co:'Check-out'}; return (m[e.type]||e.type)+' '+(e.sub||'')+(e.title&&e.type!=='tiba'&&e.type!=='pulang'?' · '+e.title:''); };
+  return '<div class="card hero live" style="cursor:pointer" onclick="openGrup(\''+g.ID+'\')">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center"><span class="eyebrow"><span class="livedot"></span>Sedang di lapangan</span><span class="pill o">Hari '+hk+' dari '+tot+'</span></div>'+
+    '<h2>'+esc(g['Nama Grup'])+'</h2><div style="opacity:.75">'+paxGrup(g)+' jamaah'+(kota?' · di '+kota+(g['Hotel '+kota]?' ('+esc(g['Hotel '+kota])+')':''):'')+'</div>'+
+    '<div class="lvbar"><i style="width:'+pct+'%"></i></div><div class="lvlg"><span>'+tglS(a)+'</span><span>'+tglS(b)+'</span></div>'+
+    '<div class="kv">'+(nx?'<span>Berikutnya</span><b>'+esc(lbl(nx))+'<br><small style="opacity:.7;font-weight:500">'+(nx.date===t?'Hari ini':tgl(nx.date,true))+(nx.time?' · '+esc(nx.time):'')+'</small></b>':'')+
+    '<span>Muthawwif</span><b>'+esc(g.Muthawwif||'-')+'</b>'+
+    '<span>Tugas</span><b>'+sel+' / '+ts.length+' selesai'+(hari.length?'<br><small style="opacity:.8;font-weight:500">Hari ini: '+esc(hari.map(function(x){return x.Judul;}).join(', '))+'</small>':'')+'</b></div></div>';
 }
 function hotelUrut(g){ return ['Madinah','Makkah'].filter(function(c){return g['Hotel '+c];}).sort(function(a,b){return String(g['Check-in '+a]||'9').localeCompare(g['Check-in '+b]||'9');}).map(function(c){return g['Hotel '+c];}).join(' → '); }
 function grupRowMini(g){ var d=pd(g['Tgl Tiba']); return '<div class="row click" onclick="openGrup(\''+g.ID+'\')"><div class="datebox"><b>'+d.getDate()+'</b><span>'+BLN[d.getMonth()]+'</span></div><div class="grow"><div class="t1">'+esc(g['Nama Grup'])+'</div><div class="t2">'+paxGrup(g)+' pax · '+esc(g['Agen / Klien']||g.Kode)+'</div></div>'+ic('chev',16)+'</div>'; }
