@@ -557,10 +557,10 @@ function biayaItems(g){
   D.Hutang.filter(function(h){return h.Grup===g.Kode;}).forEach(function(h){ var i=infoHutang(h);
     var kk=(D.daftar['Kategori Keluar']||[]).filter(function(c){ return c!=='Lain-lain' && (String(h.Keterangan||'')+' '+String(h.Pihak||'')).toLowerCase().indexOf(String(c).split(/[ \/&]/)[0].toLowerCase())>=0; })[0];
     it.push({kat:h.Kategori||kk||'Hutang vendor', t:h.Pihak||h.Keterangan||'Vendor', s:[h.Pihak?h.Keterangan:'', h['Mata Uang']&&h['Mata Uang']!=='IDR'?(h['Mata Uang']+' '+num(h.Nominal)):'', h.Tanggal?tglS(h.Tanggal):''].filter(Boolean).join(' · '),
-      n:Number(h['Nominal IDR'])||0, sisa:Math.max(0,i.sisa), st:i.st, go:"formHutang('"+h.ID+"')"}); });
+      n:Number(h['Nominal IDR'])||0, sisa:Math.max(0,i.sisa), st:i.st, go:"formHutang('"+h.ID+"')", tgl:h.Tanggal, cur:h['Mata Uang']||'IDR', nom:h.Nominal, kurs:h.Kurs, vendor:h.Pihak||'', ket:h.Keterangan||'', akun:'Hutang vendor'}); });
   D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Keluar' && !k['Hutang ID'];}).forEach(function(k){
     it.push({kat:k.Kategori||'Lain-lain', t:k.Keterangan||k.Kategori||'Pengeluaran', s:[k.Akun, k.Tanggal?tglS(k.Tanggal):''].filter(Boolean).join(' · '),
-      n:Number(k['Nominal IDR'])||0, sisa:0, st:['Dibayar','g'], go:"formKas('"+k.ID+"')"}); });
+      n:Number(k['Nominal IDR'])||0, sisa:0, st:['Dibayar','g'], go:"formKas('"+k.ID+"')", tgl:k.Tanggal, cur:k['Mata Uang']||'IDR', nom:k.Nominal, kurs:k.Kurs, vendor:'', ket:k.Keterangan||k.Kategori||'', akun:k.Akun||''}); });
   return it;
 }
 function rincianBiaya(g){
@@ -1366,6 +1366,44 @@ function lapGrupHtml(g){
     '<table class="tbl"><tr><td>Nilai penjualan</td><td class="r num">'+rp(k.pendapatan)+'</td></tr><tr><td>Sudah diterima</td><td class="r num">'+rp(k.masuk)+'</td></tr><tr><td>Sisa tagihan</td><td class="r num">'+rp(k.piutang)+'</td></tr><tr><td>Total biaya</td><td class="r num">'+rp(k.biaya)+'</td></tr><tr><td>Hutang vendor belum lunas</td><td class="r num" style="color:'+(k.hutang>0?'var(--red)':'inherit')+'">'+rp(k.hutang)+'</td></tr><tr><td><b>Estimasi laba</b></td><td class="r num"><b style="color:'+(k.laba<0?'var(--red)':'var(--pri)')+'">'+rp(k.laba)+'</b></td></tr></table>'+
     rincianBiaya(g);
 }
+function lapGrupPdfHtml(g){
+  var k=keuGrup(g), it=biayaItems(g), tot=sum(it,function(x){return x.n;}), bl=sum(it,function(x){return x.sisa;});
+  var R=function(n){ return 'Rp '+(Number(n)||0).toLocaleString('id-ID'); };
+  var byK={}, ord=[]; it.forEach(function(x){ if(!byK[x.kat]){byK[x.kat]=[];ord.push(x.kat);} byK[x.kat].push(x); });
+  ord.sort(function(a,b){ return sum(byK[b],function(x){return x.n;})-sum(byK[a],function(x){return x.n;}); });
+  var clr=['#0036cc','#4f7cff','#8fb0ff','#f0a500','#1f9d55','#7a5af8','#e5372b','#9aa3b5'];
+  var css='<style>.lg{font:12px/1.45 -apple-system,"Inter",Segoe UI,Roboto,sans-serif;color:#1a1a1f}.lg h1{font-size:22px;margin:0;letter-spacing:-.4px}.lg .hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0036cc;padding-bottom:12px;margin-bottom:16px}'+
+    '.lg .br{display:flex;gap:10px;align-items:center}.lg .br img{width:40px;height:40px;border-radius:9px}.lg .br b{font-size:15px;display:block}.lg .br small{color:#777}.lg .mt{text-align:right;color:#666;font-size:11px}'+
+    '.lg .inf{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 16px;background:#f5f7fc;border-radius:10px;padding:12px 14px;margin-bottom:14px}.lg .inf span{display:block;color:#7a7f8c;font-size:10px;text-transform:uppercase;letter-spacing:.4px}.lg .inf b{font-size:12.5px}'+
+    '.lg .kp{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}.lg .kp div{border:1px solid #e3e6ee;border-radius:10px;padding:10px 12px}.lg .kp span{display:block;color:#7a7f8c;font-size:10.5px}.lg .kp b{font-size:15px}'+
+    '.lg h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:#0036cc;margin:18px 0 8px}.lg table{width:100%;border-collapse:collapse}.lg th{background:#0036cc;color:#fff;font-weight:600;font-size:10.5px;text-align:left;padding:7px 8px}'+
+    '.lg td{padding:7px 8px;border-bottom:1px solid #eceef3;vertical-align:top}.lg .r{text-align:right;white-space:nowrap}.lg .c{text-align:center}.lg tr.kat td{background:#eef2fc;font-weight:700;color:#0a2a8f;border-bottom:0}.lg tr.sub td{font-weight:600;background:#fafbfe}'+
+    '.lg tr.tot td{font-weight:800;font-size:13px;border-top:2px solid #0036cc;border-bottom:0;padding-top:9px}.lg .mu{color:#888;font-size:10.5px}.lg .ok{color:#1f9d55;font-weight:600}.lg .no{color:#e5372b;font-weight:600}'+
+    '.lg .bar{display:flex;height:10px;border-radius:99px;overflow:hidden;margin:4px 0 10px}.lg .dot{display:inline-block;width:9px;height:9px;border-radius:9px;margin-right:6px}.lg .ft{margin-top:22px;padding-top:10px;border-top:1px solid #e3e6ee;display:flex;justify-content:space-between;color:#999;font-size:10px}</style>';
+  var h='<div class="lg">'+css;
+  h+='<div class="hd"><div class="br"><img src="'+logoSrc()+'"><div><b>Madinaty</b><small>Umrah Handling Service</small></div></div><div class="mt"><h1>Laporan Pengeluaran Grup</h1>Dicetak '+tgl(today())+'</div></div>';
+  h+='<div class="inf"><div><span>Grup</span><b>'+esc(g['Nama Grup'])+'</b></div><div><span>Kode</span><b>'+esc(g.Kode)+'</b></div><div><span>Jamaah</span><b>'+paxGrup(g)+' pax</b></div><div><span>Status</span><b>'+esc(g.Status||'-')+'</b></div>'+
+     '<div><span>Tiba</span><b>'+tgl(g['Tgl Tiba'])+'</b></div><div><span>Pulang</span><b>'+(g['Tgl Pulang']?tgl(g['Tgl Pulang']):'-')+'</b></div><div><span>Hotel</span><b>'+esc(hotelUrut(g)||'-')+'</b></div><div><span>Layanan</span><b>'+esc(tagsOf(g.Layanan).join(', ')||'-')+'</b></div></div>';
+  var mg=k.pendapatan? Math.round(k.laba*1000/k.pendapatan)/10 : 0;
+  h+='<div class="kp"><div><span>Nilai penjualan</span><b>'+R(k.pendapatan)+'</b></div><div><span>Total biaya</span><b>'+R(tot)+'</b></div><div><span>Laba</span><b style="color:'+(k.laba<0?'#e5372b':'#0036cc')+'">'+R(k.laba)+'</b></div><div><span>Margin</span><b>'+String(mg).replace('.',',')+'%</b></div></div>';
+  h+='<h2>Ringkasan per kategori</h2><div class="bar">'+ord.map(function(c,i){ return '<i style="display:block;width:'+(sum(byK[c],function(x){return x.n;})*100/(tot||1))+'%;background:'+clr[i%8]+'"></i>'; }).join('')+'</div>';
+  h+='<table><tr><th>Kategori</th><th class="c">Item</th><th class="r">Nominal</th><th class="r">Porsi</th><th class="r">Belum lunas</th></tr>'+ord.map(function(c,i){ var v=sum(byK[c],function(x){return x.n;}), b=sum(byK[c],function(x){return x.sisa;});
+     return '<tr><td><span class="dot" style="background:'+clr[i%8]+'"></span>'+esc(c)+'</td><td class="c">'+byK[c].length+'</td><td class="r">'+R(v)+'</td><td class="r">'+String(Math.round(v*1000/(tot||1))/10).replace('.',',')+'%</td><td class="r '+(b>0?'no':'')+'">'+(b>0?R(b):'-')+'</td></tr>'; }).join('')+
+     '<tr class="tot"><td>Total</td><td class="c">'+it.length+'</td><td class="r">'+R(tot)+'</td><td class="r">100%</td><td class="r">'+(bl>0?R(bl):'-')+'</td></tr></table>';
+  h+='<h2>Rincian pengeluaran</h2><table><tr><th style="width:26px">No</th><th style="width:72px">Tanggal</th><th>Keterangan</th><th class="r">Valas</th><th class="r">Nominal (IDR)</th><th class="c" style="width:70px">Status</th></tr>';
+  var no=0;
+  ord.forEach(function(c){ var L=byK[c].slice().sort(function(a,b){return String(a.tgl||'').localeCompare(String(b.tgl||''));});
+    h+='<tr class="kat"><td colspan="6">'+esc(c)+'</td></tr>';
+    L.forEach(function(x){ no++;
+      var ket=esc(x.vendor? x.vendor+(x.ket?' — '+x.ket:'') : x.ket)+(x.akun?'<div class="mu">'+esc(x.akun)+'</div>':'');
+      var vl=x.cur&&x.cur!=='IDR'? esc(x.cur)+' '+num(x.nom)+'<div class="mu">kurs '+num(x.kurs)+'</div>' : '-';
+      h+='<tr><td class="c">'+no+'</td><td>'+(x.tgl?tglS(x.tgl)+' '+String(x.tgl).slice(0,4):'-')+'</td><td>'+ket+'</td><td class="r">'+vl+'</td><td class="r">'+R(x.n)+'</td><td class="c '+(x.sisa>0?'no':'ok')+'">'+(x.sisa>0?'Sisa<br>'+R(x.sisa):(x.st[0]==='Lunas'?'Lunas':'Dibayar'))+'</td></tr>'; });
+    h+='<tr class="sub"><td colspan="4" class="r">Subtotal '+esc(c)+'</td><td class="r">'+R(sum(L,function(x){return x.n;}))+'</td><td></td></tr>'; });
+  h+='<tr class="tot"><td colspan="4" class="r">TOTAL PENGELUARAN</td><td class="r">'+R(tot)+'</td><td></td></tr></table>';
+  h+='<h2>Laba-rugi grup</h2><table><tr><td>Nilai penjualan ('+paxGrup(g)+' pax)</td><td class="r">'+R(k.pendapatan)+'</td></tr><tr><td>Sudah diterima</td><td class="r">'+R(k.masuk)+'</td></tr><tr><td>Sisa tagihan</td><td class="r">'+R(k.piutang)+'</td></tr><tr><td>Total pengeluaran</td><td class="r">('+R(tot)+')</td></tr><tr><td>Hutang vendor belum lunas</td><td class="r">'+R(k.hutang)+'</td></tr><tr class="tot"><td>Estimasi laba</td><td class="r" style="color:'+(k.laba<0?'#e5372b':'#0036cc')+'">'+R(k.laba)+'</td></tr></table>';
+  h+='<div class="ft"><span>Madinaty · Umrah Handling Service</span><span>Laporan pengeluaran '+esc(g['Nama Grup'])+'</span></div></div>';
+  return h;
+}
 function lapGrupSel(){ var gk=ST.lapG||(ST.lap&&ST.lap.grup); return D.Grup.filter(function(x){return x.Kode===gk;})[0]||(function(){ var el=document.querySelector('#lapGrup select'); return el? D.Grup.filter(function(x){return x.Kode===el.value;})[0] : D.Grup[0]; })(); }
 function csvLapGrup(){
   var g=lapGrupSel(); if(!g) return; var q=function(x){x=String(x==null?'':x);return /[",\n;]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x;};
@@ -1382,10 +1420,10 @@ function cetakLapGrup(){
   var box=document.createElement('div');
   muatH2P().then(function(){
     box.className='lapPdf';
-    box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px"><div><div style="font-size:22px;font-weight:800">Laporan pengeluaran grup</div><div style="color:#666;font-size:13px">Madinaty · '+esc(g['Nama Grup'])+' ('+esc(g.Kode)+')</div></div><div style="color:#999;font-size:11px">Dicetak '+tgl(today())+'</div></div><div class="card">'+lapGrupHtml(g)+'</div>';
+    box.innerHTML=lapGrupPdfHtml(g);
     box.querySelectorAll('.noprint,button').forEach(function(e){ e.remove(); });
     var opt={margin:[24,0,24,0],filename:nama,image:{type:'jpeg',quality:0.95},html2canvas:{scale:2,backgroundColor:'#ffffff',scrollX:0,scrollY:0,windowWidth:794},
-      jsPDF:{unit:'px',format:[794,1122],orientation:'portrait',hotfixes:['px_scaling']},pagebreak:{mode:['css'],avoid:['tr','.row','.rbK']}};
+      jsPDF:{unit:'px',format:[794,1122],orientation:'portrait',hotfixes:['px_scaling']},pagebreak:{mode:['css'],avoid:['tr','.kp','.inf','h2']}};
     return html2pdf().set(opt).from(box).outputPdf('blob');
   }).then(function(blob){
     box.remove(); window.__PDF={blob:blob,nama:nama};
