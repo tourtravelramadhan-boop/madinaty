@@ -548,7 +548,7 @@ function keuGrup(g){
   var masuk = sum(D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Masuk';}),function(k){return k['Nominal IDR'];});
   var hs = D.Hutang.filter(function(h){return h.Grup===g.Kode;});
   var biayaKas = sum(D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Keluar' && !k['Hutang ID'];}),function(k){return k['Nominal IDR'];});
-  var biaya = sum(hs,function(h){return h['Nominal IDR'];}) + biayaKas;
+  var biaya = sum(hs,biayaHutang) + biayaKas;
   return { pendapatan:pendapatan, masuk:masuk, piutang:Math.max(0,pendapatan-masuk), biaya:biaya,
            hutang:sum(hs,function(h){return Math.max(0,infoHutang(h).sisa);}), laba:pendapatan-biaya };
 }
@@ -557,7 +557,7 @@ function biayaItems(g){
   D.Hutang.filter(function(h){return h.Grup===g.Kode;}).forEach(function(h){ var i=infoHutang(h);
     var kk=(D.daftar['Kategori Keluar']||[]).filter(function(c){ return c!=='Lain-lain' && (String(h.Keterangan||'')+' '+String(h.Pihak||'')).toLowerCase().indexOf(String(c).split(/[ \/&]/)[0].toLowerCase())>=0; })[0];
     it.push({kat:h.Kategori||kk||'Hutang vendor', t:h.Pihak||h.Keterangan||'Vendor', s:[h.Pihak?h.Keterangan:'', h['Mata Uang']&&h['Mata Uang']!=='IDR'?(h['Mata Uang']+' '+num(h.Nominal)):'', h.Tanggal?tglS(h.Tanggal):''].filter(Boolean).join(' · '),
-      n:Number(h['Nominal IDR'])||0, sisa:Math.max(0,i.sisa), st:i.st, go:"formHutang('"+h.ID+"')", tgl:h.Tanggal, cur:h['Mata Uang']||'IDR', nom:h.Nominal, kurs:h.Kurs, vendor:h.Pihak||'', ket:h.Keterangan||'', akun:'Hutang vendor'}); });
+      n:biayaHutang(h), sisa:Math.max(0,i.sisa), st:i.st, go:"formHutang('"+h.ID+"')", tgl:h.Tanggal, cur:h['Mata Uang']||'IDR', nom:h.Nominal, kurs:(Number(h.Nominal)&&biayaHutang(h)!==Number(h['Nominal IDR']))? Math.round(biayaHutang(h)*100/Number(h.Nominal))/100+' (rata-rata bayar)' : h.Kurs, vendor:h.Pihak||'', ket:h.Keterangan||'', akun:'Hutang vendor'}); });
   D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Keluar' && !k['Hutang ID'];}).forEach(function(k){
     it.push({kat:k.Kategori||'Lain-lain', t:k.Keterangan||k.Kategori||'Pengeluaran', s:[k.Akun, k.Tanggal?tglS(k.Tanggal):''].filter(Boolean).join(' · '),
       n:Number(k['Nominal IDR'])||0, sisa:0, st:['Dibayar','g'], go:"formKas('"+k.ID+"')", tgl:k.Tanggal, cur:k['Mata Uang']||'IDR', nom:k.Nominal, kurs:k.Kurs, vendor:'', ket:k.Keterangan||k.Kategori||'', akun:k.Akun||''}); });
@@ -578,6 +578,8 @@ function rincianBiaya(g){
   h+='<div class="rbK" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><span><b>Total biaya</b></span><b class="num">'+money(tot)+'</b></div>';
   return h;
 }
+/* Biaya riil hutang: kalau sudah lunas pakai total yang benar-benar dibayar (ikut kurs saat bayar), kalau belum pakai nominal tagihan. */
+function biayaHutang(h){ var i=infoHutang(h), n=Number(h['Nominal IDR'])||0; return i.sisa>0? n : n-i.sisa; }
 function saldoAkun(){
   var m={}; D.daftar['Akun'].forEach(function(a){m[a]=0;});
   D.Kas.forEach(function(k){ var a=k.Akun||'(tanpa akun)'; m[a]=(m[a]||0)+(k.Jenis==='Masuk'?1:-1)*(Number(k['Nominal IDR'])||0); });
@@ -1396,7 +1398,7 @@ function lapGrupPdfHtml(g){
     h+='<tr class="kat"><td colspan="6">'+esc(c)+'</td></tr>';
     L.forEach(function(x){ no++;
       var ket=esc(x.vendor? x.vendor+(x.ket?' — '+x.ket:'') : x.ket)+(x.akun?'<div class="mu">'+esc(x.akun)+'</div>':'');
-      var vl=x.cur&&x.cur!=='IDR'? esc(x.cur)+' '+num(x.nom)+'<div class="mu">kurs '+num(x.kurs)+'</div>' : '-';
+      var vl=x.cur&&x.cur!=='IDR'? esc(x.cur)+' '+num(x.nom)+'<div class="mu">kurs '+(typeof x.kurs==='string'?esc(x.kurs.replace('.',',')):num(x.kurs))+'</div>' : '-';
       h+='<tr><td class="c">'+no+'</td><td>'+(x.tgl?tglS(x.tgl)+' '+String(x.tgl).slice(0,4):'-')+'</td><td>'+ket+'</td><td class="r">'+vl+'</td><td class="r">'+R(x.n)+'</td><td class="c '+(x.sisa>0?'no':'ok')+'">'+(x.sisa>0?'Sisa<br>'+R(x.sisa):(x.st[0]==='Lunas'?'Lunas':'Dibayar'))+'</td></tr>'; });
     h+='<tr class="sub"><td colspan="4" class="r">Subtotal '+esc(c)+'</td><td class="r">'+R(sum(L,function(x){return x.n;}))+'</td><td></td></tr>'; });
   h+='<tr class="tot"><td colspan="4" class="r">TOTAL PENGELUARAN</td><td class="r">'+R(tot)+'</td><td></td></tr></table>';
