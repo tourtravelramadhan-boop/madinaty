@@ -264,6 +264,8 @@ select.btn{appearance:none;-webkit-appearance:none;padding-right:16px}
 .seg2 input:checked+span{background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.12)}
 .seg2 input:checked+span.in{color:var(--green)}
 .seg2 input:checked+span.out{color:var(--red)}
+.seg2.s3{grid-template-columns:1fr 1fr 1fr}.seg2.s3 span{padding:10px 4px}
+.seg2 input:checked+span.tf{color:var(--pri)}
 @media (max-width:560px){.form{grid-template-columns:minmax(0,1fr)}}
 .form.f4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:900px){.form.f4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
@@ -553,7 +555,7 @@ function keuGrup(g){
   var pendapatan = js.length ? sum(js,function(j){return infoJamaah(j).tagihan;}) : (Number(g.Pax)||0)*(Number(g['Harga per Pax'])||0);
   var masuk = sum(D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Masuk';}),function(k){return k['Nominal IDR'];});
   var hs = D.Hutang.filter(function(h){return h.Grup===g.Kode;});
-  var biayaKas = sum(D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Keluar' && !k['Hutang ID'];}),function(k){return k['Nominal IDR'];});
+  var biayaKas = sum(D.Kas.filter(function(k){return k.Grup===g.Kode && isBiayaKas(k);}),function(k){return k['Nominal IDR'];});
   var biaya = sum(hs,biayaHutang) + biayaKas;
   return { pendapatan:pendapatan, masuk:masuk, piutang:Math.max(0,pendapatan-masuk), biaya:biaya,
            hutang:sum(hs,function(h){return Math.max(0,infoHutang(h).sisa);}), laba:pendapatan-biaya };
@@ -564,8 +566,8 @@ function biayaItems(g){
     var kk=(D.daftar['Kategori Keluar']||[]).filter(function(c){ return c!=='Lain-lain' && (String(h.Keterangan||'')+' '+String(h.Pihak||'')).toLowerCase().indexOf(String(c).split(/[ \/&]/)[0].toLowerCase())>=0; })[0];
     it.push({kat:h.Kategori||kk||'Hutang vendor', t:h.Pihak||h.Keterangan||'Vendor', s:[h.Pihak?h.Keterangan:'', h['Mata Uang']&&h['Mata Uang']!=='IDR'?(h['Mata Uang']+' '+num(h.Nominal)):'', h.Tanggal?tglS(h.Tanggal):''].filter(Boolean).join(' · '),
       n:biayaHutang(h), sisa:Math.max(0,i.sisa), st:i.st, go:"formHutang('"+h.ID+"')", tgl:h.Tanggal, cur:h['Mata Uang']||'IDR', nom:h.Nominal, kurs:(Number(h.Nominal)&&biayaHutang(h)!==Number(h['Nominal IDR']))? Math.round(biayaHutang(h)*100/Number(h.Nominal))/100+' (rata-rata bayar)' : h.Kurs, vendor:h.Pihak||'', ket:h.Keterangan||'', akun:'Hutang vendor'}); });
-  D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Keluar' && !k['Hutang ID'];}).forEach(function(k){
-    it.push({kat:k.Kategori||'Lain-lain', t:k.Keterangan||k.Kategori||'Pengeluaran', s:[k.Akun, k.Tanggal?tglS(k.Tanggal):''].filter(Boolean).join(' · '),
+  D.Kas.filter(function(k){return k.Grup===g.Kode && isBiayaKas(k);}).forEach(function(k){ var tf=isTf(k);
+    it.push({kat:tf?'Deposit ke '+keAkun(k):(k.Kategori||'Lain-lain'), t:k.Keterangan||(tf?'Transfer ke '+keAkun(k):k.Kategori)||'Pengeluaran', s:[tf?k.Akun+' → '+keAkun(k):k.Akun, k.Tanggal?tglS(k.Tanggal):''].filter(Boolean).join(' · '),
       n:Number(k['Nominal IDR'])||0, sisa:0, st:['Dibayar','g'], go:"formKas('"+k.ID+"')", tgl:k.Tanggal, cur:k['Mata Uang']||'IDR', nom:k.Nominal, kurs:k.Kurs, vendor:'', ket:k.Keterangan||k.Kategori||'', akun:k.Akun||''}); });
   return it;
 }
@@ -586,9 +588,22 @@ function rincianBiaya(g){
 }
 /* Biaya riil hutang: kalau sudah lunas pakai total yang benar-benar dibayar (ikut kurs saat bayar), kalau belum pakai nominal tagihan. */
 function biayaHutang(h){ var i=infoHutang(h), n=Number(h['Nominal IDR'])||0; return i.sisa>0? n : n-i.sisa; }
+/* Transfer antar akun: Jenis 'Transfer', Akun = dari akun, Kategori = ke akun. Kalau diisi grup, dihitung sebagai biaya grup itu. */
+function isTf(k){ return k.Jenis==='Transfer'; }
+function keAkun(k){ return k['Ke Akun']||k.Kategori||''; }
+function isBiayaKas(k){ return (k.Jenis==='Keluar' && !k['Hutang ID']) || (isTf(k) && !!k.Grup); }
+/* Arah transaksi terhadap satu akun (+1 masuk, -1 keluar, 0 tidak kena). Tanpa akun: transfer netral. */
+function arahKas(k,akun){
+  if(isTf(k)) return akun? (keAkun(k)===akun?1:0)-(k.Akun===akun?1:0) : 0;
+  if(akun && k.Akun!==akun) return 0;
+  return k.Jenis==='Masuk'?1:-1;
+}
+function kenaAkun(k,akun){ return !akun || k.Akun===akun || (isTf(k) && keAkun(k)===akun); }
 function saldoAkun(){
   var m={}; D.daftar['Akun'].forEach(function(a){m[a]=0;});
-  D.Kas.forEach(function(k){ var a=k.Akun||'(tanpa akun)'; m[a]=(m[a]||0)+(k.Jenis==='Masuk'?1:-1)*(Number(k['Nominal IDR'])||0); });
+  D.Kas.forEach(function(k){ var a=k.Akun||'(tanpa akun)', n=Number(k['Nominal IDR'])||0;
+    if(isTf(k)){ m[a]=(m[a]||0)-n; var b=keAkun(k)||'(tanpa akun)'; m[b]=(m[b]||0)+n; return; }
+    m[a]=(m[a]||0)+(k.Jenis==='Masuk'?1:-1)*n; });
   return m;
 }
 function events(){
@@ -1291,19 +1306,19 @@ function vKeuangan(){
 function kasList(){
   var bulan=[], seen={}; D.Kas.forEach(function(k){var b=String(k.Tanggal).slice(0,7); if(!seen[b]){seen[b]=1;bulan.push(b);}}); bulan.sort().reverse();
   var q=ST.kQ.toLowerCase();
-  var l=D.Kas.filter(function(k){return (!ST.kAkun||k.Akun===ST.kAkun)&&(!ST.kBulan||String(k.Tanggal).slice(0,7)===ST.kBulan)&&(!q||JSON.stringify(k).toLowerCase().indexOf(q)>=0);})
+  var l=D.Kas.filter(function(k){return kenaAkun(k,ST.kAkun)&&(!ST.kBulan||String(k.Tanggal).slice(0,7)===ST.kBulan)&&(!q||JSON.stringify(k).toLowerCase().indexOf(q)>=0);})
     .sort(function(a,b){return String(b.Tanggal+b.ID).localeCompare(a.Tanggal+a.ID);});
   var h='<div class="toolbar"><div class="search">'+ic('search',18)+'<input placeholder="Cari keterangan, kategori, grup…" value="'+esc(ST.kQ)+'" onchange="ST.kQ=this.value;render()"></div>'+
     '<select class="btn" onchange="ST.kAkun=this.value;render()"><option value="">Semua akun</option>'+D.daftar['Akun'].map(function(a){return '<option'+(a===ST.kAkun?' selected':'')+'>'+esc(a)+'</option>';}).join('')+'</select>'+
     '<select class="btn" onchange="ST.kBulan=this.value;render()"><option value="">Semua bulan</option>'+bulan.map(function(b){return '<option value="'+b+'"'+(b===ST.kBulan?' selected':'')+'>'+BLN[+b.slice(5)-1]+' '+b.slice(0,4)+'</option>';}).join('')+'</select></div>';
-  var tin=sum(l.filter(function(k){return k.Jenis==='Masuk';}),function(k){return k['Nominal IDR'];}), tout=sum(l.filter(function(k){return k.Jenis==='Keluar';}),function(k){return k['Nominal IDR'];});
+  var tin=sum(l.filter(function(k){return arahKas(k,ST.kAkun)>0;}),function(k){return k['Nominal IDR'];}), tout=sum(l.filter(function(k){return arahKas(k,ST.kAkun)<0;}),function(k){return k['Nominal IDR'];});
   h+='<div class="card"><div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:6px;font-size:13px"><span>Masuk <b class="num" style="color:var(--pri)">'+rp(tin)+'</b></span><span>Keluar <b class="num" style="color:var(--red)">'+rp(tout)+'</b></span><span class="muted">'+l.length+' transaksi</span></div>';
   if(!l.length) return h+'<div class="empty">Belum ada transaksi.</div></div>';
   var last='';
   h+=l.slice(0,300).map(function(k){
     var sec=''; if(k.Tanggal!==last){ last=k.Tanggal; sec='<div class="sec">'+(k.Tanggal===today()?'Hari ini':k.Tanggal===addD(today(),-1)?'Kemarin':tgl(k.Tanggal,true))+'</div>'; }
-    var m=k.Jenis==='Masuk';
-    return sec+'<div class="row click" onclick="formKas(\''+k.ID+'\')"><div class="ico '+(m?'g':'r')+'">'+ic(m?'in':'out')+'</div><div class="grow"><div class="t1">'+esc(k.Keterangan||k.Kategori)+'</div><div class="t2">'+esc([k.Kategori,k.Akun,k.Grup].filter(Boolean).join(' · '))+'</div></div><div class="amt num '+(m?'in':'out')+'">'+(m?'+':'−')+rp(k['Nominal IDR']).replace('Rp ','')+(k['Mata Uang']&&k['Mata Uang']!=='IDR'?'<div class="t2" style="font-weight:500">'+num(k.Nominal)+' '+esc(k['Mata Uang'])+'</div>':'')+'</div></div>';
+    var tf=isTf(k), a=arahKas(k,ST.kAkun), m=tf?a>0:k.Jenis==='Masuk', cls=tf&&!a?'':(m?'in':'out');
+    return sec+'<div class="row click" onclick="formKas(\''+k.ID+'\')"><div class="ico '+(tf?'b':(m?'g':'r'))+'">'+(tf?'<b style="font-size:17px;line-height:1">⇄</b>':ic(m?'in':'out'))+'</div><div class="grow"><div class="t1">'+esc(k.Keterangan||(tf?'Transfer ke '+keAkun(k):k.Kategori))+'</div><div class="t2">'+esc((tf?['Transfer',k.Akun+' → '+keAkun(k),k.Grup]:[k.Kategori,k.Akun,k.Grup]).filter(Boolean).join(' · '))+'</div></div><div class="amt num '+cls+'">'+(tf&&!a?'':(m?'+':'−'))+rp(k['Nominal IDR']).replace('Rp ','')+(k['Mata Uang']&&k['Mata Uang']!=='IDR'?'<div class="t2" style="font-weight:500">'+num(k.Nominal)+' '+esc(k['Mata Uang'])+'</div>':'')+'</div></div>';
   }).join('');
   if(l.length>300) h+='<div class="empty">Menampilkan 300 terbaru. Pakai filter bulan untuk melihat yang lain.</div>';
   return h+'</div>';
@@ -1348,10 +1363,10 @@ function vLaporan(){
     [['Saldo awal',R.awal,''],['Uang masuk',R.masuk,'var(--pri)'],['Uang keluar',R.keluar,'var(--red)'],['Saldo akhir',R.akhir,'']].map(function(x){return '<div class="kpi"><div class="s">'+x[0]+'</div><div class="v num" style="color:'+x[2]+'">'+rp(x[1])+'</div></div>';}).join('')+'</div></div>';
   // chart 6 bulan
   var mon=[]; for(var i=5;i>=0;i--){ var x=new Date(d.getFullYear(),d.getMonth()-i,1); mon.push(iso(x).slice(0,7)); }
-  var mv=mon.map(function(b){ var l=D.Kas.filter(function(k){return String(k.Tanggal).slice(0,7)===b && (!f.akun||k.Akun===f.akun) && (!f.grup||k.Grup===f.grup);}); return {b:b,i:sum(l.filter(function(k){return k.Jenis==='Masuk';}),function(k){return k['Nominal IDR'];}),o:sum(l.filter(function(k){return k.Jenis==='Keluar';}),function(k){return k['Nominal IDR'];})}; });
+  var mv=mon.map(function(b){ var l=D.Kas.filter(function(k){return String(k.Tanggal).slice(0,7)===b && kenaAkun(k,f.akun) && (!f.grup||k.Grup===f.grup);}); return {b:b,i:sum(l.filter(function(k){return lapArah(k)>0;}),function(k){return k['Nominal IDR'];}),o:sum(l.filter(function(k){return lapArah(k)<0;}),function(k){return k['Nominal IDR'];})}; });
   var mx=Math.max.apply(null,mv.map(function(v){return Math.max(v.i,v.o);}).concat([1]));
   h+='<div class="grid g2"><div class="card"><h3><span>Masuk vs keluar, 6 bulan</span><span class="t2"><span class="dot" style="background:var(--pri)"></span>Masuk <span class="dot" style="background:#e9a07a;margin-left:8px"></span>Keluar</span></h3><div class="chart">'+mv.map(function(v){return '<div class="c" title="'+BLN[+v.b.slice(5)-1]+': masuk '+rp(v.i)+', keluar '+rp(v.o)+'"><div class="bs"><i style="height:'+(v.i*100/mx)+'%;background:var(--pri)"></i><i style="height:'+(v.o*100/mx)+'%;background:#e9a07a"></i></div><small>'+BLN[+v.b.slice(5)-1]+'</small></div>';}).join('')+'</div></div>';
-  h+='<div class="card"><h3>Rekap per kategori</h3>'+(R.kat.length?'<table class="tbl">'+R.kat.map(function(k){return '<tr><td><span class="dot" style="background:'+(k.j==='Masuk'?'var(--pri)':'var(--red)')+'"></span>'+esc(k.k)+'</td><td class="r num">'+rp(k.v)+'</td></tr>';}).join('')+'</table>':'<div class="empty">Tidak ada transaksi.</div>')+'</div></div>';
+  h+='<div class="card"><h3>Rekap per kategori</h3>'+(R.kat.length?'<table class="tbl">'+R.kat.map(function(k){return '<tr><td><span class="dot" style="background:'+(k.j==='Masuk'?'var(--pri)':k.j==='Transfer'?'var(--mut)':'var(--red)')+'"></span>'+esc(k.k)+'</td><td class="r num">'+rp(k.v)+'</td></tr>';}).join('')+'</table>':'<div class="empty">Tidak ada transaksi.</div>')+'</div></div>';
   // laba rugi grup
   var gs=D.Grup.filter(function(g){return g.Status!=='Batal' && (f.grup? g.Kode===f.grup : (g['Tgl Tiba']>=f.dari && g['Tgl Tiba']<=f.sampai));});
   h+='<div class="card mt"><h3>Laba-rugi grup <span class="t2">'+(f.grup?'':'grup yang tiba di periode ini')+'</span></h3>'+(gs.length?'<div class="tblwrap"><table class="tbl"><tr><th>Grup</th><th>Tiba</th><th class="r">Pax</th><th class="r">Penjualan</th><th class="r">Biaya</th><th class="r">Laba</th><th class="r">Piutang</th></tr>'+gs.map(function(g){var k=keuGrup(g);return '<tr><td>'+esc(g['Nama Grup'])+'<div class="t2">'+esc(g.Kode)+'</div></td><td>'+tglS(g['Tgl Tiba'])+'</td><td class="r">'+paxGrup(g)+'</td><td class="r num">'+rp(k.pendapatan)+'</td><td class="r num">'+rp(k.biaya)+'</td><td class="r num" style="color:'+(k.laba<0?'var(--red)':'var(--pri)')+'"><b>'+rp(k.laba)+'</b></td><td class="r num">'+rp(k.piutang)+'</td></tr>';}).join('')+
@@ -1363,15 +1378,17 @@ function vLaporan(){
       '<div class="f noprint" style="margin-bottom:12px"><select onchange="ST.lapG=this.value;render()">'+D.Grup.map(function(x){return '<option value="'+esc(x.Kode)+'"'+(x.Kode===gg.Kode?' selected':'')+'>'+esc(x.Kode+' · '+x['Nama Grup'])+'</option>';}).join('')+'</select></div>'+lapGrupHtml(gg)+'</div>';
   }
   // detail transaksi
-  h+='<div class="card mt"><h3>Detail transaksi <span class="t2">'+R.rows.length+' baris</span></h3>'+(R.rows.length?'<div class="tblwrap"><table class="tbl"><tr><th>Tanggal</th><th>Keterangan</th><th>Akun</th><th class="r">Masuk</th><th class="r">Keluar</th><th class="r">Saldo</th></tr>'+R.rows.map(function(k){return '<tr><td style="white-space:nowrap">'+tglS(k.Tanggal)+'</td><td>'+esc(k.Keterangan||k.Kategori)+'<div class="t2">'+esc([k.Kategori,k.Grup].filter(Boolean).join(' · '))+'</div></td><td>'+esc(k.Akun)+'</td><td class="r num">'+(k.Jenis==='Masuk'?rp(k['Nominal IDR']):'')+'</td><td class="r num">'+(k.Jenis==='Keluar'?rp(k['Nominal IDR']):'')+'</td><td class="r num">'+rp(k._s)+'</td></tr>';}).join('')+'</table></div>':'<div class="empty">Tidak ada transaksi.</div>')+'</div>';
+  h+='<div class="card mt"><h3>Detail transaksi <span class="t2">'+R.rows.length+' baris</span></h3>'+(R.rows.length?'<div class="tblwrap"><table class="tbl"><tr><th>Tanggal</th><th>Keterangan</th><th>Akun</th><th class="r">Masuk</th><th class="r">Keluar</th><th class="r">Saldo</th></tr>'+R.rows.map(function(k){return '<tr><td style="white-space:nowrap">'+tglS(k.Tanggal)+'</td><td>'+esc(k.Keterangan||(isTf(k)?'Transfer ke '+keAkun(k):k.Kategori))+'<div class="t2">'+esc([isTf(k)?'Transfer':k.Kategori,k.Grup].filter(Boolean).join(' · '))+'</div></td><td>'+esc(isTf(k)?k.Akun+' → '+keAkun(k):k.Akun)+'</td><td class="r num">'+(lapArah(k)>0?rp(k['Nominal IDR']):'')+'</td><td class="r num">'+(lapArah(k)<0?rp(k['Nominal IDR']):'')+'</td><td class="r num">'+rp(k._s)+'</td></tr>';}).join('')+'</table></div>':'<div class="empty">Tidak ada transaksi.</div>')+'</div>';
   return h;
 }
+/* Arah di laporan: ikut filter akun; tanpa filter akun transfer netral, kecuali difilter per grup (jadi biaya grup). */
+function lapArah(k){ var f=ST.lap; if(isTf(k) && !f.akun) return f.grup?-1:0; return arahKas(k,f.akun); }
 function lapData(){
-  var f=ST.lap, ok=function(k){return (!f.akun||k.Akun===f.akun)&&(!f.grup||k.Grup===f.grup);}, v=function(k){return (k.Jenis==='Masuk'?1:-1)*(Number(k['Nominal IDR'])||0);};
+  var f=ST.lap, ok=function(k){return kenaAkun(k,f.akun)&&(!f.grup||k.Grup===f.grup);}, v=function(k){return lapArah(k)*(Number(k['Nominal IDR'])||0);};
   var awal=sum(D.Kas.filter(function(k){return ok(k)&&k.Tanggal<f.dari;}),v);
   var rows=D.Kas.filter(function(k){return ok(k)&&k.Tanggal>=f.dari&&k.Tanggal<=f.sampai;}).sort(function(a,b){return String(a.Tanggal+a.ID).localeCompare(b.Tanggal+b.ID);}).map(function(k){return Object.assign({},k);});
-  var s=awal, kat={}; rows.forEach(function(k){ s+=v(k); k._s=s; var key=k.Jenis+'|'+(k.Kategori||'-'); kat[key]=(kat[key]||0)+(Number(k['Nominal IDR'])||0); });
-  return { awal:awal, akhir:s, rows:rows, masuk:sum(rows.filter(function(k){return k.Jenis==='Masuk';}),function(k){return k['Nominal IDR'];}), keluar:sum(rows.filter(function(k){return k.Jenis==='Keluar';}),function(k){return k['Nominal IDR'];}),
+  var s=awal, kat={}; rows.forEach(function(k){ s+=v(k); k._s=s; var key=isTf(k)?(lapArah(k)>0?'Masuk':lapArah(k)<0?'Keluar':'Transfer')+'|Transfer '+k.Akun+' → '+keAkun(k):k.Jenis+'|'+(k.Kategori||'-'); kat[key]=(kat[key]||0)+(Number(k['Nominal IDR'])||0); });
+  return { awal:awal, akhir:s, rows:rows, masuk:sum(rows.filter(function(k){return lapArah(k)>0;}),function(k){return k['Nominal IDR'];}), keluar:sum(rows.filter(function(k){return lapArah(k)<0;}),function(k){return k['Nominal IDR'];}),
     kat:Object.keys(kat).map(function(k){return {j:k.split('|')[0],k:k.split('|')[1],v:kat[k]};}).sort(function(a,b){return a.j.localeCompare(b.j)||b.v-a.v;}) };
 }
 function csv(){
@@ -1501,7 +1518,7 @@ function fld(f,v){
   if(f.t==='select') h+='<select id="'+id+'" data-k="'+esc(f.k)+'"'+(f.on?' onchange="'+f.on+'"':'')+'>'+(f.blank!==false?'<option value="">'+(f.blank||'—')+'</option>':'')+f.o.map(function(o){var val=o.v!=null?o.v:o, lb=o.l!=null?o.l:o; return '<option value="'+esc(val)+'"'+(String(val)===String(v)?' selected':'')+'>'+esc(lb)+'</option>';}).join('')+'</select>';
   else if(f.t==='textarea') h+='<textarea id="'+id+'" data-k="'+esc(f.k)+'" rows="3">'+esc(v)+'</textarea>';
   else if(f.t==='tags'){ var cur=tagsOf(v); var all=f.o.concat(cur.filter(function(c){return f.o.indexOf(c)<0;})); h+='<div class="tagpick" data-k="'+esc(f.k)+'" data-tags="1">'+all.map(function(o){return '<label><input type="checkbox" value="'+esc(o)+'"'+(cur.indexOf(o)>=0?' checked':'')+'><span>'+esc(o)+'</span></label>';}).join('')+'</div>'; }
-  else if(f.t==='jenis') h+='<div class="seg2" data-k="Jenis" data-radio="1"><label><input type="radio" name="jenis" value="Masuk"'+(v!=='Keluar'?' checked':'')+' onchange="kasJenis()"><span class="in">↓ Uang masuk</span></label><label><input type="radio" name="jenis" value="Keluar"'+(v==='Keluar'?' checked':'')+' onchange="kasJenis()"><span class="out">↑ Uang keluar</span></label></div>';
+  else if(f.t==='jenis') h+='<div class="seg2 s3" data-k="Jenis" data-radio="1"><label><input type="radio" name="jenis" value="Masuk"'+(v!=='Keluar'&&v!=='Transfer'?' checked':'')+' onchange="kasJenis()"><span class="in">↓ Masuk</span></label><label><input type="radio" name="jenis" value="Keluar"'+(v==='Keluar'?' checked':'')+' onchange="kasJenis()"><span class="out">↑ Keluar</span></label><label><input type="radio" name="jenis" value="Transfer"'+(v==='Transfer'?' checked':'')+' onchange="kasJenis()"><span class="tf">⇄ Transfer</span></label></div>';
   else if(MONEY_K.indexOf(f.k)>=0) h+='<input id="'+id+'" data-k="'+esc(f.k)+'" data-money="1" type="text" autocomplete="off" inputmode="'+(f.k==='Nominal'||f.k==='Kurs'?'decimal':'numeric')+'" value="'+esc(fmtRp(v))+'"'+(f.ph?' placeholder="'+esc(f.ph)+'"':'')+' oninput="liveRp(this);'+(f.on||'')+'">';
   else h+='<input id="'+id+'" data-k="'+esc(f.k)+'" type="'+(f.t||'text')+'" value="'+esc(v)+'"'+(f.t==='number'?' inputmode="decimal" step="any"':'')+(f.ph?' placeholder="'+esc(f.ph)+'"':'')+(f.on?' oninput="'+f.on+'"':'')+(f.list?' list="'+f.list+'"':'')+'>';
   if(f.hint) h+='<div class="hint" id="h_'+id+'">'+f.hint+'</div>';
@@ -1519,6 +1536,7 @@ function collect(){
 }
 function save(table, id){
   var c=collect(), o={};
+  if(table==='Kas' && c.Jenis==='Transfer' && c.Akun && c.Akun===c.Kategori){ toast('Akun asal dan tujuan transfer tidak boleh sama',true); return; }
   if(id){ var lama=rec(table,id); Object.keys(lama).forEach(function(k){ o[k]=lama[k]; }); }
   Object.keys(c).forEach(function(k){ o[k]=c[k]; }); if(id) o.ID=id;
   if(o['Mata Uang'] && o['Mata Uang']!=='IDR' && o.Kurs) localStorage.setItem('kurs_'+o['Mata Uang'],o.Kurs);
@@ -1570,28 +1588,34 @@ function formJamaah(id,kode){
 function formKas(id,pre){
   var k=Object.assign(rec('Kas',id), pre||{});
   if(!id && !k.Tanggal) k.Tanggal=today();
-  var masuk=k.Jenis!=='Keluar';
+  var tf=k.Jenis==='Transfer', masuk=!tf&&k.Jenis!=='Keluar';
   var jOpts=D.Jamaah.map(function(j){return {v:j.ID,l:j.Nama+' ('+j.Grup+')'};});
   var hOpts=D.Hutang.filter(function(h){return infoHutang(h).sisa>0||h.ID===k['Hutang ID'];}).map(function(h){return {v:h.ID,l:h.Pihak+' · '+(h.Keterangan||'')+' · sisa '+rpS(infoHutang(h).sisa)};});
-  var F=[{k:'Jenis',t:'jenis',full:1,l:'Jenis'},{k:'Tanggal',l:'Tanggal',t:'date',req:1},{k:'Akun',l:'Akun',t:'select',o:D.daftar['Akun'],req:1,def:D.daftar['Akun'][0]},
-    {k:'Kategori',l:'Kategori',t:'select',o:D.daftar[masuk?'Kategori Masuk':'Kategori Keluar'],req:1},{k:'Grup',l:'Grup (opsional)',t:'select',o:grupOpts()},
+  var F=[{k:'Jenis',t:'jenis',full:1,l:'Jenis'},{k:'Tanggal',l:'Tanggal',t:'date',req:1},{k:'Akun',l:tf?'Dari akun':'Akun',t:'select',o:D.daftar['Akun'],req:1,def:D.daftar['Akun'][0]},
+    {k:'Kategori',l:tf?'Ke akun':'Kategori',t:'select',o:kasKatOpts(tf?'Transfer':masuk?'Masuk':'Keluar'),req:1},{k:'Grup',l:'Grup (opsional)',t:'select',o:grupOpts(),hint:tf?KAS_TF_HINT:' '},
     {k:'Mata Uang',l:'Mata uang',t:'select',o:['IDR','SAR','USD'],blank:false,def:'IDR',on:'kasKurs()'},{k:'Nominal',l:'Nominal',t:'number',req:1,on:'kasKurs()'},
     {k:'Kurs',l:'Kurs ke Rupiah',t:'number',hide:1,on:'kasKurs()',hint:' '},
     {k:'Jamaah ID',l:'Pembayaran dari jamaah',t:'select',o:jOpts,hide:!masuk,full:1,on:'kasJamaah()'},
-    {k:'Hutang ID',l:'Pelunasan hutang',t:'select',o:hOpts,hide:masuk,full:1,on:'kasHutang()'},
-    {k:'Keterangan',l:'Keterangan',full:1,ph:'mis. DP grup Lima Tour / bayar hotel Anwar'}];
+    {k:'Hutang ID',l:'Pelunasan hutang',t:'select',o:hOpts,hide:masuk||tf,full:1,on:'kasHutang()'},
+    {k:'Keterangan',l:'Keterangan',full:1,ph:'mis. DP grup Lima Tour / bayar hotel Anwar / deposit hotel Malika'}];
   var b='<div class="form">'+F.map(function(f){return fld(f,k[f.k]);}).join('')+'</div>';
   if(id && k['Dibuat oleh']) b+='<div class="t2 mt">Dicatat oleh '+esc(k['Dibuat oleh'])+' · '+tglS(k['Dibuat pada'])+'</div>';
   openModal(id?'Edit transaksi':'Transaksi kas',b,foot('Kas',id));
   kasKurs();
 }
 function el(k){ return document.getElementById('f_'+k.replace(/\W/g,'_')); }
+var KAS_TF_HINT='Isi grup kalau transfer ini (mis. deposit ke vendor) dihitung sebagai biaya grup tersebut.';
+function kasKatOpts(j){ return j==='Transfer'? D.daftar['Akun'] : D.daftar[j==='Masuk'?'Kategori Masuk':'Kategori Keluar']; }
 function kasJenis(){
-  var m=document.querySelector('input[name=jenis]:checked').value==='Masuk';
-  var s=el('Kategori'), cur=s.value;
-  s.innerHTML='<option value="">—</option>'+D.daftar[m?'Kategori Masuk':'Kategori Keluar'].map(function(o){return '<option'+(o===cur?' selected':'')+'>'+esc(o)+'</option>';}).join('');
-  document.getElementById('w_f_Jamaah_ID').style.display=m?'':'none'; document.getElementById('w_f_Hutang_ID').style.display=m?'none':'';
-  if(m) el('Hutang ID').value=''; else el('Jamaah ID').value='';
+  var j=document.querySelector('input[name=jenis]:checked').value, m=j==='Masuk', tf=j==='Transfer';
+  var s=el('Kategori'), cur=s.value, opts=kasKatOpts(j);
+  if(tf && opts.indexOf(cur)<0) cur=opts.filter(function(a){return /deposit/i.test(a);})[0]||'';
+  s.innerHTML='<option value="">—</option>'+opts.map(function(o){return '<option'+(o===cur?' selected':'')+'>'+esc(o)+'</option>';}).join('');
+  document.querySelector('label[for=f_Akun]').textContent=(tf?'Dari akun':'Akun')+' *';
+  document.querySelector('label[for=f_Kategori]').textContent=(tf?'Ke akun':'Kategori')+' *';
+  var gh=document.getElementById('h_f_Grup'); if(gh) gh.textContent=tf?KAS_TF_HINT:'';
+  document.getElementById('w_f_Jamaah_ID').style.display=m?'':'none'; document.getElementById('w_f_Hutang_ID').style.display=(m||tf)?'none':'';
+  if(!m) el('Jamaah ID').value=''; if(m||tf) el('Hutang ID').value='';
 }
 function kasKurs(){
   var mu=el('Mata Uang').value, w=document.getElementById('w_f_Kurs');
