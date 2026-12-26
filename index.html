@@ -529,11 +529,16 @@ function tagHtml(s,max){ var t=tagsOf(s); max=max||t.length; var h=t.slice(0,max
 function grupByKode(k){ return D.Grup.filter(function(g){return g.Kode===k;})[0]; }
 function jamaahGrup(k){ return D.Jamaah.filter(function(j){return j.Grup===k && j.Status!=='Batal';}); }
 function paxGrup(g){ var j=jamaahGrup(g.Kode).length; return j || Number(g.Pax)||0; }
+// Waktu Saudi sekarang (UTC+3, tanpa DST) 'yyyy-mm-ddThh:mm'. Jam pulang selalu jam bandara Saudi, jadi tidak ikut zona waktu HP/server.
+function kiniSaudi(){ return new Date(Date.now()+3*36e5).toISOString().slice(0,16); }
+function jam24(s){ var m=/^(\d{1,2})[:.](\d{2})/.exec(String(s||'').trim()); return m && +m[1]<24 && +m[2]<60 ? ('0'+m[1]).slice(-2)+':'+m[2] : ''; }
 function statusGrup(g){
   if(g.Status==='Batal') return 'batal';
   var t=today(), a=g['Tgl Tiba'], b=g['Tgl Pulang'];
   if(!a) return 'draft';
   if(a>t) return 'datang';
+  var jp=jam24(g['Jam Pulang']);
+  if(b && jp) return b+'T'+jp<=kiniSaudi() ? 'selesai' : 'lapangan';
   if(b && b<t) return 'selesai';
   return 'lapangan';
 }
@@ -1624,6 +1629,18 @@ function reload(){ return muatData(2).then(function(d){ D=d; if(d.appUrl) APPURL
 document.getElementById('fab').innerHTML=ic('plus',26);
 document.getElementById('mX').innerHTML=ic('x',18);
 renderNav(); reload();
+// Status grup bergantung jam: gambar ulang bila ada yang berubah selagi app terbuka (tidak saat modal terbuka / sedang mengetik).
+var _stG='';
+function cekStatus(){
+  if(!D || document.hidden) return;
+  var s=D.Grup.map(function(g){return g.ID+statusGrup(g);}).join();
+  if(s===_stG) return;
+  var a=document.activeElement;
+  if(document.getElementById('ov').classList.contains('on') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  _stG=s; render();
+}
+setInterval(cekStatus,30000);
+document.addEventListener('visibilitychange',cekStatus);
 </script>
 </body>
 </html>
