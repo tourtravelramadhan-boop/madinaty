@@ -329,6 +329,17 @@ select.btn{appearance:none;-webkit-appearance:none;padding-right:16px}
 .hist{position:relative;margin-left:6px;padding-left:18px;border-left:2px solid var(--line)}
 .hist>div{position:relative;padding:0 0 14px}
 .hist>div:before{content:"";position:absolute;left:-24px;top:5px;width:10px;height:10px;border-radius:6px;background:var(--blue)}
+.akSeg{display:flex;margin-bottom:16px}
+.akSeg button{flex:1;padding:10px 8px;font-size:15px}
+.akSeg i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-left:6px;vertical-align:middle}
+.akT{margin-bottom:14px}
+.akT>div{padding:14px 2px;border-bottom:1px solid var(--line)}
+.akT p{margin:2px 0;font-size:14px;white-space:pre-wrap;color:#3a3a3c}
+.akT small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.akN{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-bottom:4px}
+.akN.in{color:var(--green)}.akN.hps{color:var(--mut)}.akN.hps s{text-decoration:line-through}
+.akBox{min-height:62vh}
+.akN .pill{vertical-align:middle;letter-spacing:0}
 .akD{font-weight:700;font-size:13px;color:var(--mut);margin:6px 0 10px}
 .hist small{display:block;color:var(--mut);font-size:12px}
 .hist p{margin:2px 0 0;font-size:13.5px;white-space:pre-wrap;color:#3a3a3c}
@@ -734,7 +745,7 @@ function vBeranda(){
   var upc=D.Grup.filter(function(g){return statusGrup(g)==='datang' && diff(t,g['Tgl Tiba'])<=14;}).sort(function(a,b){return a['Tgl Tiba'].localeCompare(b['Tgl Tiba']);});
 
   var live=D.Grup.filter(function(g){return statusGrup(g)==='lapangan';}).sort(function(a,b){return String(a['Tgl Pulang']).localeCompare(String(b['Tgl Pulang']));});
-  var h='<div class="hdr"><div class="hdrL"><div class="ava">AR</div><div><div class="hHi">Salam, Azmi</div><div class="hQ">Apa kabar hari ini?</div></div></div><button class="hBell" onclick="formAktivitas()" aria-label="Aktivitas">'+ic('bell',20)+(aktBaru()?'<i></i>':'')+'</button></div>'+
+  var h='<div class="hdr"><div class="hdrL"><div class="ava">AR</div><div><div class="hHi">Salam, Azmi</div><div class="hQ">Apa kabar hari ini?</div></div></div><button class="hBell" onclick="formAktivitas()" aria-label="Notifikasi">'+ic('bell',20)+(aktBaru()?'<i></i>':'')+'</button></div>'+
     '<div class="hSearch"><div class="hBox">'+ic('search',18)+'<input placeholder="Cari grup, hotel, penerbangan" onkeydown="if(event.key===\'Enter\'){ST.gQ=this.value;ST.gF=\'all\';nav(\'grup\')}"></div><button class="hTune" onclick="ST.gF=\'all\';nav(\'grup\')" aria-label="Filter grup">'+ic('tune',18)+'</button></div>';
   h+='<div class="grid g2"><div class="grid" style="align-content:start">';
   if(live.length) h+=live.map(kartuLapangan).join('');
@@ -982,15 +993,28 @@ function jenisTeks(k){ return isTf(k)?'transfer':(k.Jenis==='Keluar'?'uang kelua
 function ringkasUmum(t,k){ return t==='Hutang'? (k.Pihak||'')+' · '+rp(k['Nominal IDR']) : t==='Grup'? k.Kode+' · '+(k['Nama Grup']||'') : rp(k['Nominal IDR'])+(k.Keterangan?' · '+k.Keterangan:''); }
 function catatUmum(judul,isi){ return call('simpan','Log',{Grup:'-',Jenis:'Riwayat',Judul:judul,Isi:isi}).then(function(d){ D=d; }).catch(function(){}); }
 function aktKunci(x){ return x? x.w+'|'+x.id : ''; }
-function aktBaru(){ return aktKunci(aktList()[0]) > (localStorage.getItem('mdn_akt')||''); }
-function formAktivitas(n){
-  n=n||50; var xs=aktList(), lihat=n>50?ST.akt:(localStorage.getItem('mdn_akt')||''), hari='', h='';
-  ST.akt=lihat; if(xs[0]) localStorage.setItem('mdn_akt',aktKunci(xs[0]));
+/* Dua tab: T = transaksi & hutang, L = aktivitas lain. Yang terakhir dilihat disimpan per tab. */
+function aktTab(x){ return /^(Transaksi|Hutang)/.test(x.j)?'T':'L'; }
+function aktIsi(t){ return aktList().filter(function(x){ return aktTab(x)===t; }); }
+function aktLihat(t){ return localStorage.getItem('mdn_akt'+t)||localStorage.getItem('mdn_akt')||''; }
+function aktBaru(t){ return t? aktKunci(aktIsi(t)[0])>aktLihat(t) : aktBaru('T')||aktBaru('L'); }
+function aktBaris(x,baru){
+  var tag=baru?' <span class="pill b">Baru</span>':'', ket=[x.w.slice(11,16),x.o,x.g||'Umum'].filter(Boolean).join(' · '), klik=x.go?' style="cursor:pointer" onclick="'+esc(x.go)+'"':'';
+  if(aktTab(x)==='L') return '<div'+klik+'><b>'+esc(x.j)+'</b>'+tag+'<small>'+esc(ket)+'</small>'+(x.i?'<p>'+esc(x.i)+'</p>':'')+'</div>';
+  var i=String(x.i||''), m=/Rp ?[\d.]+/.exec(i), hapus=/dihapus/.test(x.j), masuk=/uang masuk/.test(x.j), kel=/uang keluar/.test(x.j);
+  var nom=m?m[0].replace(/^Rp ?/,'Rp '):'', sisa=m?i.replace(m[0],'').replace(/^ · | · $/g,''):i;
+  return '<div'+klik+'>'+(m?'<div class="akN'+(hapus?' hps':masuk?' in':'')+'">'+(hapus?'<s>'+esc(nom)+'</s>':(masuk?'+':kel?'−':'')+esc(nom))+tag+'</div>':'')+'<b>'+esc(x.j)+'</b>'+(m?'':tag)+(sisa?'<p>'+esc(sisa)+'</p>':'')+'<small>'+esc(ket)+'</small></div>';
+}
+function formAktivitas(t,n){
+  if(!t){ ST.akt={T:aktLihat('T'),L:aktLihat('L')}; t=!aktBaru('T')&&aktBaru('L')?'L':'T'; }
+  n=n||50; var xs=aktIsi(t), lihat=ST.akt[t], hari='', h='';
+  if(xs[0]) localStorage.setItem('mdn_akt'+t,aktKunci(xs[0]));
   xs.slice(0,n).forEach(function(x){ var d=x.w.slice(0,10);
-    if(d!==hari){ h+=(hari?'</div>':'')+'<div class="akD">'+(d===today()?'Hari ini':tgl(d,true))+'</div><div class="hist">'; hari=d; }
-    h+='<div'+(x.go?' style="cursor:pointer" onclick="'+esc(x.go)+'"':'')+'><b>'+esc(x.j)+'</b>'+(lihat&&aktKunci(x)>lihat?' <span class="pill b">Baru</span>':'')+'<small>'+esc([x.w.slice(11,16),x.o,x.g||'Umum'].filter(Boolean).join(' · '))+'</small>'+(x.i?'<p>'+esc(x.i)+'</p>':'')+'</div>'; });
-  openModal('Aktivitas', h? h+'</div>'+(xs.length>n?'<button class="btn" style="width:100%" onclick="var b=document.getElementById(\'mBody\'),y=b.scrollTop;formAktivitas('+(n+50)+');b.scrollTop=y">Tampilkan lagi</button>':'') : '<div class="empty">Belum ada aktivitas.</div>','');
-  var i=document.querySelector('.hBell i'); if(i) i.remove();
+    if(d!==hari){ h+=(hari?'</div>':'')+'<div class="akD">'+(d===today()?'Hari ini':tgl(d,true))+'</div><div class="'+(t==='T'?'akT':'hist')+'">'; hari=d; }
+    h+=aktBaris(x,lihat&&aktKunci(x)>lihat); });
+  openModal('Notifikasi','<div class="akBox"><div class="seg akSeg">'+[['T','Transaksi'],['L','Aktivitas']].map(function(b){ return '<button class="'+(b[0]===t?'on':'')+'" onclick="formAktivitas(\''+b[0]+'\')">'+b[1]+(aktBaru(b[0])?'<i></i>':'')+'</button>'; }).join('')+'</div>'+
+    (h? h+'</div>'+(xs.length>n?'<button class="btn" style="width:100%" onclick="var b=document.getElementById(\'mBody\'),y=b.scrollTop;formAktivitas(\''+t+'\','+(n+50)+');b.scrollTop=y">Tampilkan lagi</button>':'') : '<div class="empty">'+(t==='T'?'Belum ada transaksi.':'Belum ada aktivitas.')+'</div>')+'</div>','');
+  var i=document.querySelector('.hBell i'); if(i&&!aktBaru()) i.remove();
 }
 function waktuS(w){ if(!w) return ''; var s=String(w); return tglS(s.slice(0,10))+(s.length>10?' '+s.slice(11,16):''); }
 
