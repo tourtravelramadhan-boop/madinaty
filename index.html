@@ -983,11 +983,13 @@ var GT_VIEW = {
 /* ---- aktivitas seluruh app (ikon lonceng) ---- */
 /* Server hanya mencatat riwayat untuk data yang punya grup. Kas & hutang tanpa grup diambil dari datanya sendiri (waktu ada di ID),
    sedangkan perubahan & penghapusannya dicatat catatUmum() dengan Grup '-'. */
+/* Notifikasi dimulai dari waktu ini (jam server, Kairo). Catatan sebelumnya tetap ada di Kas dan tab Riwayat grup. */
+var AKT_MULAI='2026-12-29 01:52';
 function aktList(){
   var xs=tblD('Log').filter(function(l){ return l.Jenis==='Riwayat'; }).map(function(l){ var g=D.Grup.filter(function(x){return x.Kode===l.Grup;})[0]; return {w:String(l.Waktu||''),id:String(l.ID).slice(1),j:l.Judul,i:l.Isi,o:l['Dibuat oleh'],g:l.Grup==='-'?'':l.Grup,go:g?"openGrup('"+g.ID+"')":''}; });
   ['Kas','Hutang'].forEach(function(t){ tblD(t).forEach(function(k){ var m=/^[KH](\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{4,}$/.exec(k.ID); if(k.Grup||!m) return;
     xs.push({w:'20'+m[1]+'-'+m[2]+'-'+m[3]+' '+m[4]+':'+m[5],id:String(k.ID).slice(1),j:t==='Hutang'?'Hutang vendor baru':'Transaksi baru: '+jenisTeks(k),i:ringkasUmum(t,k),o:k['Dibuat oleh'],g:'',go:(t==='Kas'?'formKas':'formHutang')+"('"+k.ID+"')"}); }); });
-  return xs.sort(function(a,b){ return b.w.localeCompare(a.w)||b.id.localeCompare(a.id); });
+  return xs.filter(function(x){ return x.w>=AKT_MULAI; }).sort(function(a,b){ return b.w.localeCompare(a.w)||b.id.localeCompare(a.id); });
 }
 function jenisTeks(k){ return isTf(k)?'transfer':(k.Jenis==='Keluar'?'uang keluar':'uang masuk'); }
 function ringkasUmum(t,k){ return t==='Hutang'? (k.Pihak||'')+' · '+rp(k['Nominal IDR']) : t==='Grup'? k.Kode+' · '+(k['Nama Grup']||'') : rp(k['Nominal IDR'])+(k.Keterangan?' · '+k.Keterangan:''); }
@@ -1013,7 +1015,7 @@ function formAktivitas(t,n){
     if(d!==hari){ h+=(hari?'</div>':'')+'<div class="akD">'+(d===today()?'Hari ini':tgl(d,true))+'</div><div class="'+(t==='T'?'akT':'hist')+'">'; hari=d; }
     h+=aktBaris(x,lihat&&aktKunci(x)>lihat); });
   openModal('Notifikasi','<div class="akBox"><div class="seg akSeg">'+[['T','Transaksi'],['L','Aktivitas']].map(function(b){ return '<button class="'+(b[0]===t?'on':'')+'" onclick="formAktivitas(\''+b[0]+'\')">'+b[1]+(aktBaru(b[0])?'<i></i>':'')+'</button>'; }).join('')+'</div>'+
-    (h? h+'</div>'+(xs.length>n?'<button class="btn" style="width:100%" onclick="var b=document.getElementById(\'mBody\'),y=b.scrollTop;formAktivitas(\''+t+'\','+(n+50)+');b.scrollTop=y">Tampilkan lagi</button>':'') : '<div class="empty">'+(t==='T'?'Belum ada transaksi.':'Belum ada aktivitas.')+'</div>')+'</div>','');
+    (h? h+'</div>'+(xs.length>n?'<button class="btn" style="width:100%" onclick="var b=document.getElementById(\'mBody\'),y=b.scrollTop;formAktivitas(\''+t+'\','+(n+50)+');b.scrollTop=y">Tampilkan lagi</button>':'') : '<div class="empty">'+(t==='T'?'Belum ada transaksi baru.':'Belum ada aktivitas baru.')+'</div>')+'</div>','');
   var i=document.querySelector('.hBell i'); if(i&&!aktBaru()) i.remove();
 }
 function waktuS(w){ if(!w) return ''; var s=String(w); return tglS(s.slice(0,10))+(s.length>10?' '+s.slice(11,16):''); }
