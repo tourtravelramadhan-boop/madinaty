@@ -561,15 +561,19 @@ function infoJamaah(j){ var tag=(Number(j.Harga)||0)-(Number(j.Diskon)||0), b=ba
 function bayarGrupLvl(g){ return !!jualGrup(g) || D.Kas.some(function(k){ return k.Grup===g.Kode && k.Jenis==='Masuk' && !k['Jamaah ID']; }); }
 /* Penjualan hotel (per kamar / total) disimpan di PIF.jual, jadi tidak perlu kolom baru di Sheet.
    Kalau diisi, nilainya dipakai menggantikan Pax x Harga per Pax maupun harga tiap jamaah. */
+function jualKurs(j){ return !j.mu||j.mu==='IDR' ? 1 : Number(j.kurs)||0; }
+function jualIdr(j,n){ return Math.round((Number(n)||0)*jualKurs(j)); }   /* harga dalam SAR/USD ke rupiah */
+function jualUang(j,n){ return !j.mu||j.mu==='IDR' ? rp(n) : j.mu+' '+num(n); }
+/* mode 'pax' dalam SAR/USD: rupiahnya sudah ditulis ke Harga per Pax, jadi di sini 0 supaya hitungan pax biasa yang dipakai */
 function hitungJual(j){
   if(!j) return 0;
-  if(j.mode==='total') return Number(j.total)||0;
-  if(j.mode==='kamar') return sum(j.rows||[],function(x){ return (Number(x.kamar)||0)*(Number(x.malam)||0)*(Number(x.harga)||0); });
+  if(j.mode==='total') return jualIdr(j,j.total);
+  if(j.mode==='kamar') return sum(j.rows||[],function(x){ return (Number(x.kamar)||0)*(Number(x.malam)||0)*jualIdr(j,x.harga); });
   return 0;
 }
 function jualGrup(g){ var j=jsonOf(g.PIF).jual; return hitungJual(j)>0 ? j : null; }
 function hanyaHotel(layanan){ var t=tagsOf(layanan); return t.length===1 && t[0].toLowerCase()==='hotel'; }
-function ketJual(j){ return j.mode==='total' ? 'Harga total' : j.rows.map(function(x){ return [x.kota,x.tipe].filter(Boolean).join(' ')+': '+x.kamar+' kamar × '+x.malam+' malam × '+rp(x.harga); }).join('\n'); }
+function ketJual(j){ var k=jualKurs(j)!==1?'\nRate '+j.mu+' '+num(j.kurs):''; return (j.mode==='total' ? 'Harga total'+(k?' '+jualUang(j,j.total):'') : j.rows.map(function(x){ return [x.kota,x.tipe].filter(Boolean).join(' ')+': '+x.kamar+' kamar × '+x.malam+' malam × '+jualUang(j,x.harga); }).join('\n'))+k; }
 function keuGrup(g){
   var js=jamaahGrup(g.Kode), jual=jualGrup(g);
   var pendapatan = jual ? hitungJual(jual) : js.length ? sum(js,function(j){return infoJamaah(j).tagihan;}) : (Number(g.Pax)||0)*(Number(g['Harga per Pax'])||0);
@@ -1240,7 +1244,7 @@ function invBayar(g){ return D.Kas.filter(function(k){ return k.Grup===g.Kode &&
 function invItems(g,s){
   var jual=jualGrup(g);
   if(jual&&jual.mode==='total') return [{nama:s.produk,harga:hitungJual(jual),qty:1}];
-  if(jual) return jual.rows.map(function(x){ return {nama:[s.produk,(x.kota&&g['Hotel '+x.kota])||x.kota,x.tipe].filter(Boolean).join(' · ')+' ('+x.kamar+' kamar × '+x.malam+' malam)',harga:Number(x.harga)||0,qty:x.kamar*x.malam}; });
+  if(jual) return jual.rows.map(function(x){ return {nama:[s.produk,(x.kota&&g['Hotel '+x.kota])||x.kota,x.tipe].filter(Boolean).join(' · ')+' ('+x.kamar+' kamar × '+x.malam+' malam)',harga:jualIdr(jual,x.harga),qty:x.kamar*x.malam}; });
   var js=jamaahGrup(g.Kode).filter(function(j){ return j.Status!=='Batal'; });
   if(!js.length) return [{nama:s.produk,harga:Number(g['Harga per Pax'])||0,qty:paxGrup(g)}];
   var m={}, o=[]; js.forEach(function(j){ var h=infoJamaah(j).tagihan, t=j['Tipe Kamar']||'', key=String(h); if(!m[key]){ m[key]={nama:s.produk,harga:h,qty:0,t:[]}; o.push(m[key]); } m[key].qty++; if(t&&m[key].t.indexOf(t)<0) m[key].t.push(t); });
@@ -1585,47 +1589,61 @@ function jualForm(g){
   var rows=j.mode==='kamar'&&j.rows&&j.rows.length?j.rows:[{}];
   return '<h4 id="jualSec">Penjualan</h4><div class="f full"><label>Cara isi harga jual</label><div class="seg2 seg3">'+[['pax','Per pax'],['kamar','Per kamar'],['total','Harga total']].map(function(m){
       return '<label><input type="radio" name="jualMode" value="'+m[0]+'"'+(m[0]===mode?' checked':'')+' onchange="document.getElementById(\'jualSec\').dataset.pilih=1;jualTampil()"><span>'+m[1]+'</span></label>'; }).join('')+'</div></div>'+
-    '<div class="full" id="jual_pax">'+fld({k:'Harga per Pax',l:'Harga per pax (Rp)',t:'number',on:'jualHitung()'},g['Harga per Pax'])+'</div>'+
+    '<div class="full jualRow"><div class="f"><label for="jualMu">Mata uang</label><select id="jualMu" onchange="jualGantiMu()">'+[['IDR','Rupiah (Rp)'],['SAR','SAR (Riyal)'],['USD','USD (Dolar)']].map(function(m){ return '<option value="'+m[0]+'"'+(m[0]===(j.mu||'IDR')?' selected':'')+'>'+m[1]+'</option>'; }).join('')+'</select></div>'+
+      '<div class="f" id="jualKursW"><label for="jualKurs">Rate (Rp per 1 <span class="jualMuL"></span>)</label><input id="jualKurs" type="text" inputmode="decimal" autocomplete="off" value="'+esc(fmtRp(j.kurs||''))+'" oninput="liveRp(this);jualHitung()"></div></div>'+
+    '<div class="full" id="jual_pax">'+fld({k:'Harga per Pax',l:'Harga per pax (<span class="jualMuL">Rp</span>)',t:'number',on:'jualHitung()'},j.mode==='pax'&&j.harga?j.harga:g['Harga per Pax'])+'</div>'+
     '<div class="full" id="jual_kamar"><div id="jualRows">'+rows.map(function(x){ return jualRow(x,g); }).join('')+'</div><button type="button" class="btn sm" style="margin-top:10px" onclick="jualTambah()">'+ic('plus',14)+'Tipe kamar / hotel lain</button></div>'+
-    '<div class="full" id="jual_total"><div class="f"><label for="jualTotal">Total harga jual (Rp)</label><input id="jualTotal" type="text" inputmode="numeric" autocomplete="off" value="'+esc(fmtRp(j.mode==='total'?j.total:''))+'" oninput="liveRp(this);jualHitung()"></div></div>'+
+    '<div class="full" id="jual_total"><div class="f"><label for="jualTotal">Total harga jual (<span class="jualMuL">Rp</span>)</label><input id="jualTotal" type="text" inputmode="decimal" autocomplete="off" value="'+esc(fmtRp(j.mode==='total'?j.total:''))+'" oninput="liveRp(this);jualHitung()"></div></div>'+
     '<div class="full jualSum"><span>Nilai penjualan</span><b class="num" id="jualHasil"></b></div><div class="full t2" id="jualKet" style="white-space:normal;margin:4px 0 0 4px"></div>';
 }
 function jualRow(x,g){
   var kota=x.kota||(!g['Hotel Madinah']&&g['Hotel Makkah']?'Makkah':'Madinah'), opt=function(o,v){ return '<option'+(o===v?' selected':'')+'>'+o+'</option>'; };
-  return '<div class="jualRow"><div class="f"><label>Hotel di</label><select data-j="kota" onchange="jualMalam()">'+['Madinah','Makkah'].map(function(o){return opt(o,kota);}).join('')+'</select></div>'+
+  return '<div class="jualRow jualKmr"><div class="f"><label>Hotel di</label><select data-j="kota" onchange="jualMalam()">'+['Madinah','Makkah'].map(function(o){return opt(o,kota);}).join('')+'</select></div>'+
     '<div class="f"><label>Tipe kamar</label><select data-j="tipe">'+['Double','Triple','Quad','Quint'].map(function(o){return opt(o,x.tipe||'Quad');}).join('')+'</select></div>'+
     '<div class="f"><label>Jumlah kamar</label><input data-j="kamar" type="number" min="0" inputmode="numeric" value="'+esc(x.kamar||'')+'" oninput="jualHitung()"></div>'+
     '<div class="f"><label>Jumlah malam</label><input data-j="malam" type="number" min="0" inputmode="numeric" value="'+esc(x.malam||'')+'"'+(x.malam?' data-isi="1"':'')+' oninput="this.dataset.isi=this.value?1:\'\';jualHitung()"></div>'+
-    '<div class="f full"><label>Harga jual per kamar per malam (Rp)</label><input data-j="harga" type="text" inputmode="numeric" autocomplete="off" value="'+esc(fmtRp(x.harga||''))+'" oninput="liveRp(this);jualHitung()"></div>'+
+    '<div class="f full"><label>Harga jual per kamar per malam (<span class="jualMuL">Rp</span>)</label><input data-j="harga" type="text" inputmode="decimal" autocomplete="off" value="'+esc(fmtRp(x.harga||''))+'" oninput="liveRp(this);jualHitung()"></div>'+
     '<button type="button" class="btn sm jualHapus" onclick="this.parentNode.remove();jualHitung()">'+ic('trash',14)+'Hapus baris</button></div>';
 }
 function jualTambah(){
-  var r=document.querySelectorAll('.jualRow'), l=r[r.length-1], x={}; if(l) x.kota=l.querySelector('[data-j=kota]').value;
+  var r=document.querySelectorAll('.jualKmr'), l=r[r.length-1], x={}; if(l) x.kota=l.querySelector('[data-j=kota]').value;
   document.getElementById('jualRows').insertAdjacentHTML('beforeend',jualRow(x,{'Hotel Madinah':el('Hotel Madinah').value,'Hotel Makkah':el('Hotel Makkah').value})); jualMalam();
+}
+/* Rate terakhir yang dipakai di HP ini, atau kurs jual BI kalau belum pernah diisi */
+function jualGantiMu(){
+  var mu=document.getElementById('jualMu').value, k=document.getElementById('jualKurs'); k.value='';
+  if(mu!=='IDR'){ var l=localStorage.getItem('kurs_'+mu);
+    if(l) k.value=fmtRp(l);
+    else call('kursGet').then(function(d){ var v=d&&d[mu.toLowerCase()+'_jual']; if(v&&k.isConnected&&!k.value&&document.getElementById('jualMu').value===mu){ k.value=fmtRp(v); jualHitung(); } }).catch(function(){}); }
+  jualHitung();
 }
 function jualMode(){ var m=document.querySelector('input[name=jualMode]:checked'); return m?m.value:'pax'; }
 function jualTampil(){ ['pax','kamar','total'].forEach(function(m){ document.getElementById('jual_'+m).style.display=m===jualMode()?'':'none'; }); jualMalam(); }
 /* jumlah malam terisi otomatis dari check-in/out selama belum diketik sendiri */
 function jualMalam(){
-  document.querySelectorAll('.jualRow').forEach(function(r){ var m=r.querySelector('[data-j=malam]'); if(m.dataset.isi) return;
+  document.querySelectorAll('.jualKmr').forEach(function(r){ var m=r.querySelector('[data-j=malam]'); if(m.dataset.isi) return;
     var k=r.querySelector('[data-j=kota]').value, a=el('Check-in '+k).value, b=el('Check-out '+k).value, n=a&&b?diff(a,b):0; m.value=n>0?n:''; });
   jualHitung();
 }
 function jualAmbil(){
-  var m=jualMode(), ang=function(v){ return Number(rpNum(v))||0; };
-  if(m==='total') return {mode:m,total:ang(document.getElementById('jualTotal').value)};
-  if(m==='kamar') return {mode:m,rows:[].map.call(document.querySelectorAll('.jualRow'),function(r){ var v=function(k){ return r.querySelector('[data-j='+k+']').value; };
-    return {kota:v('kota'),tipe:v('tipe'),kamar:Number(v('kamar'))||0,malam:Number(v('malam'))||0,harga:ang(v('harga'))}; }).filter(function(x){ return x.kamar>0||x.harga>0; })};
-  return null;
+  var m=jualMode(), ang=function(v){ return Number(rpNum(v))||0; }, mu=document.getElementById('jualMu').value, o={mode:m};
+  if(mu!=='IDR'){ o.mu=mu; o.kurs=ang(document.getElementById('jualKurs').value); }
+  if(m==='total') return Object.assign(o,{total:ang(document.getElementById('jualTotal').value)});
+  if(m==='kamar') return Object.assign(o,{rows:[].map.call(document.querySelectorAll('.jualKmr'),function(r){ var v=function(k){ return r.querySelector('[data-j='+k+']').value; };
+    return {kota:v('kota'),tipe:v('tipe'),kamar:Number(v('kamar'))||0,malam:Number(v('malam'))||0,harga:ang(v('harga'))}; }).filter(function(x){ return x.kamar>0||x.harga>0; })});
+  return Object.assign(o,{harga:ang(el('Harga per Pax').value)});
 }
 function jualHitung(){
   var h=document.getElementById('jualHasil'); if(!h) return;
   var m=jualMode(), j=jualAmbil(), kode=el('Kode').value.trim(), js=kode?jamaahGrup(kode):[], ket='';
-  var n=j?hitungJual(j):js.length?sum(js,function(x){return infoJamaah(x).tagihan;}):(Number(el('Pax').value)||0)*(Number(rpNum(el('Harga per Pax').value))||0);
+  var n=m!=='pax'?hitungJual(j):js.length?sum(js,function(x){return infoJamaah(x).tagihan;}):(Number(el('Pax').value)||0)*jualIdr(j,j.harga);
   if(m==='pax') ket=js.length?'Dihitung dari harga '+js.length+' jamaah di daftar.':'Jumlah pax × harga per pax.';
   else if(m==='kamar') ket='Jumlah kamar × malam × harga. Malam terisi sendiri dari tanggal check-in dan check-out.';
   else ket='Isi total yang ditagih ke klien, tanpa hitung pax atau kamar.';
   if(m!=='pax'&&js.length) ket+=' Harga di daftar jamaah tidak dipakai.';
+  document.getElementById('jualKursW').style.display=j.mu?'':'none';
+  document.querySelectorAll('.jualMuL').forEach(function(x){ x.textContent=j.mu||'Rp'; });
+  if(j.mu) ket=j.kurs>0?ket+' Dihitung ke rupiah dengan rate '+rp(j.kurs)+' per 1 '+j.mu+'.':'Isi rate '+j.mu+' dulu supaya nilainya terhitung.';
   h.textContent=rp(n); document.getElementById('jualKet').textContent=ket;
   document.querySelectorAll('.jualHapus').forEach(function(b,i,a){ b.style.display=a.length>1?'':'none'; });
 }
@@ -1639,7 +1657,11 @@ function jualLayanan(){
 function jualSimpan(o){
   var j=jualAmbil(), p=jsonOf(o.PIF), lama=JSON.stringify(p.jual||null);
   if(j&&j.mode==='kamar'&&j.rows.some(function(x){ return !(x.kamar>0&&x.malam>0&&x.harga>0); })) return 'Lengkapi jumlah kamar, malam, dan harga di bagian Penjualan.';
-  if(hitungJual(j)>0) p.jual=j; else delete p.jual;
+  var ada=j.mode==='pax'?j.harga>0:j.mode==='total'?j.total>0:j.rows.length>0;
+  if(ada&&j.mu&&!(j.kurs>0)) return 'Isi rate '+j.mu+' ke rupiah di bagian Penjualan.';
+  o['Harga per Pax']=j.mode==='pax' ? (j.harga>0?jualIdr(j,j.harga):'') : (o.ID?rec('Grup',o.ID)['Harga per Pax']:'');
+  if(ada&&j.mu) localStorage.setItem('kurs_'+j.mu,j.kurs);
+  if(hitungJual(j)>0||(j.mode==='pax'&&j.mu&&ada)) p.jual=j; else delete p.jual;
   if(JSON.stringify(p.jual||null)!==lama) o.PIF=JSON.stringify(p);
   return '';
 }
