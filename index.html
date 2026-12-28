@@ -584,14 +584,24 @@ function keuGrup(g){
   return { pendapatan:pendapatan, masuk:masuk, piutang:Math.max(0,pendapatan-masuk), biaya:biaya,
            hutang:sum(hs,function(h){return Math.max(0,infoHutang(h).sisa);}), laba:pendapatan-biaya };
 }
+/* Komisi agen dicatat sebagai hutang (Keterangan memuat "komisi"), jadi ikut total biaya dan pelunasannya lewat kas. */
+function isKomisi(x){ return /komisi/i.test(String(x.Keterangan||'')+' '+String(x.Kategori||'')); }
+function komisiRow(g){
+  var it=biayaItems(g).filter(function(x){ return x.kat==='Komisi agen'; }), add='<button class="btn sm" onclick="formKomisi(\''+g.ID+'\')">'+ic('plus',14)+'Komisi</button>';
+  if(!it.length) return '<tr><td>Komisi agen</td><td class="r">'+add+'</td></tr>';
+  return it.map(function(x){ var st=!(x.sisa>0)?['Sudah dibayar','g']:x.sisa<x.n?['Dibayar sebagian','o']:['Belum dibayar','r'];
+    return '<tr><td><div style="cursor:pointer" onclick="'+x.go+'">Komisi agen<div class="t2">'+esc(x.vendor||x.ket)+(x.cur!=='IDR'&&!ST.hide?' · '+esc(x.cur)+' '+num(x.nom):'')+'</div></div><div style="margin-top:6px"><span class="pill '+st[1]+'">'+st[0]+'</span>'+(x.sisa>0&&x.sisa<x.n?' <span class="t2">sisa '+money(x.sisa)+'</span>':'')+'</div></td>'+
+      '<td class="r num">'+money(x.n)+(x.sisa>0?'<div style="margin-top:6px"><button class="btn sm" onclick="bayarHutang(\''+x.hid+'\')">Bayar</button></div>':'')+'</td></tr>'; }).join('')+
+    '<tr><td class="t2" style="white-space:normal">Komisi sudah termasuk di total biaya</td><td class="r">'+add+'</td></tr>';
+}
 function biayaItems(g){
   var it=[];
   D.Hutang.filter(function(h){return h.Grup===g.Kode;}).forEach(function(h){ var i=infoHutang(h);
     var kk=(D.daftar['Kategori Keluar']||[]).filter(function(c){ return c!=='Lain-lain' && (String(h.Keterangan||'')+' '+String(h.Pihak||'')).toLowerCase().indexOf(String(c).split(/[ \/&]/)[0].toLowerCase())>=0; })[0];
-    it.push({kat:h.Kategori||kk||'Hutang vendor', t:h.Pihak||h.Keterangan||'Vendor', s:[h.Pihak?h.Keterangan:'', h['Mata Uang']&&h['Mata Uang']!=='IDR'?(h['Mata Uang']+' '+num(h.Nominal)):'', h.Tanggal?tglS(h.Tanggal):''].filter(Boolean).join(' · '),
+    it.push({hid:h.ID, kat:isKomisi(h)?'Komisi agen':h.Kategori||kk||'Hutang vendor', t:h.Pihak||h.Keterangan||'Vendor', s:[h.Pihak?h.Keterangan:'', h['Mata Uang']&&h['Mata Uang']!=='IDR'?(h['Mata Uang']+' '+num(h.Nominal)):'', h.Tanggal?tglS(h.Tanggal):''].filter(Boolean).join(' · '),
       n:biayaHutang(h), sisa:Math.max(0,i.sisa), st:i.st, go:"formHutang('"+h.ID+"')", tgl:h.Tanggal, cur:h['Mata Uang']||'IDR', nom:h.Nominal, kurs:(Number(h.Nominal)&&biayaHutang(h)!==Number(h['Nominal IDR']))? Math.round(biayaHutang(h)*100/Number(h.Nominal))/100+' (rata-rata bayar)' : h.Kurs, vendor:h.Pihak||'', ket:h.Keterangan||'', akun:'Hutang vendor'}); });
   D.Kas.filter(function(k){return k.Grup===g.Kode && k.Jenis==='Keluar' && !k['Hutang ID'];}).forEach(function(k){
-    it.push({kat:k.Kategori||'Lain-lain', t:k.Keterangan||k.Kategori||'Pengeluaran', s:[k.Akun, k.Tanggal?tglS(k.Tanggal):''].filter(Boolean).join(' · '),
+    it.push({kat:isKomisi(k)?'Komisi agen':k.Kategori||'Lain-lain', t:k.Keterangan||k.Kategori||'Pengeluaran', s:[k.Akun, k.Tanggal?tglS(k.Tanggal):''].filter(Boolean).join(' · '),
       n:Number(k['Nominal IDR'])||0, sisa:0, st:['Dibayar','g'], go:"formKas('"+k.ID+"')", tgl:k.Tanggal, cur:k['Mata Uang']||'IDR', nom:k.Nominal, kurs:k.Kurs, vendor:'', ket:k.Keterangan||k.Kategori||'', akun:k.Akun||''}); });
   return it;
 }
@@ -867,7 +877,7 @@ var GT_VIEW = {
     if(pr.length) b+='<div class="sec" style="margin-top:18px">Proses</div><div class="proc">'+pr.map(function(j){ return prosesRow(g,j); }).join('')+'</div>';
     b+='<div class="sec" style="margin-top:18px">Jadwal</div>'+(tl.length?'<div class="timeline">'+tl.map(function(x){return '<div><b>'+esc(x[1])+'</b><small>'+(x[0]?tgl(x[0],true):'')+(x[2]?' · '+esc(x[2]):'')+'</small></div>';}).join('')+'</div>':'<div class="empty">Belum ada jadwal.</div>');
     if(g.Muthawwif||g.Kontak) b+='<div class="t2" style="white-space:normal">'+ic('phone',14)+' '+esc([g.Muthawwif,g.Kontak].filter(Boolean).join(' · '))+'</div>';
-    b+='<div class="sec" style="margin-top:18px">Keuangan grup</div><table class="tbl keu"><tr><td>Nilai penjualan'+(jual?'<div class="t2" style="white-space:pre-line">'+(ST.hide?'':esc(ketJual(jual)))+'</div>':'')+'</td><td class="r num">'+(k.pendapatan>0?money(k.pendapatan):'<button class="btn sm" onclick="formGrup(\''+g.ID+'\',\'jual\')">'+ic('plus',14)+'Isi penjualan</button>')+'</td></tr><tr><td>Sudah diterima</td><td class="r num">'+money(k.masuk)+'</td></tr><tr><td>Sisa tagihan</td><td class="r num" style="color:'+(k.piutang>0?'var(--red)':'inherit')+'">'+money(k.piutang)+'</td></tr><tr><td>Total biaya</td><td class="r num">'+money(k.biaya)+'</td></tr><tr><td>Hutang vendor belum lunas</td><td class="r num">'+money(k.hutang)+'</td></tr><tr><td><b>Estimasi laba</b></td><td class="r num"><b style="color:'+(k.laba<0?'var(--red)':'var(--pri)')+'">'+money(k.laba)+'</b></td></tr></table>';
+    b+='<div class="sec" style="margin-top:18px">Keuangan grup</div><table class="tbl keu"><tr><td>Nilai penjualan'+(jual?'<div class="t2" style="white-space:pre-line">'+(ST.hide?'':esc(ketJual(jual)))+'</div>':'')+'</td><td class="r num">'+(k.pendapatan>0?money(k.pendapatan):'<button class="btn sm" onclick="formGrup(\''+g.ID+'\',\'jual\')">'+ic('plus',14)+'Isi penjualan</button>')+'</td></tr><tr><td>Sudah diterima</td><td class="r num">'+money(k.masuk)+'</td></tr><tr><td>Sisa tagihan</td><td class="r num" style="color:'+(k.piutang>0?'var(--red)':'inherit')+'">'+money(k.piutang)+'</td></tr><tr><td>Total biaya</td><td class="r num">'+money(k.biaya)+'</td></tr>'+komisiRow(g)+'<tr><td>Hutang belum lunas<div class="t2">Vendor dan komisi</div></td><td class="r num">'+money(k.hutang)+'</td></tr><tr><td><b>Estimasi laba</b></td><td class="r num"><b style="color:'+(k.laba<0?'var(--red)':'var(--pri)')+'">'+money(k.laba)+'</b></td></tr></table>';
     b+='<div class="sec" style="margin-top:18px;justify-content:space-between"><span>Jamaah ('+js.length+')</span><button class="btn sm" onclick="formJamaah(null,\''+esc(g.Kode)+'\')">'+ic('plus',14)+'Jamaah</button></div>';
     var gl=bayarGrupLvl(g);
     b+= js.length? '<div class="list">'+js.map(function(j){ var i=infoJamaah(j); return '<div class="row"><div class="grow"><div class="t1">'+esc(j.Nama)+(j.Status==='Batal'?' <span class="pill r">Batal</span>':'')+'</div><div class="t2">'+esc([j['Tipe Kamar'],j.Kamar?'Kamar '+j.Kamar:'',j['No HP']].filter(Boolean).join(' · ')||'-')+'</div></div><div class="amt num" style="font-size:12.5px">'+(gl?'':i.sisa>0?'<span style="color:var(--red)">Sisa '+rpS(i.sisa)+'</span>':'<span class="pill g">Lunas</span>')+'</div>'+(!gl&&i.sisa>0?'<button class="btn sm" onclick="terimaJamaah(\''+j.ID+'\')">Terima</button>':'')+'<button class="btn sm" onclick="formJamaah(\''+j.ID+'\')">'+ic('edit',14)+'</button></div>'; }).join('')+'</div>'
@@ -1732,15 +1742,16 @@ function kasJamaah(){ var j=rec('Jamaah',el('Jamaah ID').value); if(j.ID){ el('G
 function kasHutang(){ var h=rec('Hutang',el('Hutang ID').value); if(h.ID){ if(h.Grup) el('Grup').value=h.Grup; if(!el('Nominal').value){ el('Mata Uang').value='IDR'; el('Nominal').value=fmtRp(Math.max(0,infoHutang(h).sisa)||''); kasKurs(); } if(!el('Keterangan').value) el('Keterangan').value='Bayar '+h.Pihak+(h.Keterangan?' - '+h.Keterangan:''); } }
 function terimaJamaah(id){ var j=rec('Jamaah',id); formKas(null,{Jenis:'Masuk',Kategori:'Pembayaran Jamaah','Jamaah ID':id,Grup:j.Grup,Nominal:Math.max(0,infoJamaah(j).sisa)||'',Keterangan:'Pembayaran '+j.Nama}); }
 function terimaGrup(id){ var g=rec('Grup',id); var cat=D.daftar['Kategori Masuk'].indexOf('Pembayaran Agen')>=0&&g['Agen / Klien']?'Pembayaran Agen':'Pembayaran Jamaah'; formKas(null,{Jenis:'Masuk',Kategori:cat,Grup:g.Kode,Nominal:keuGrup(g).piutang||'',Keterangan:'Pembayaran '+g['Nama Grup']}); }
-function bayarHutang(id){ var h=rec('Hutang',id); var kat=D.daftar['Kategori Keluar'].filter(function(c){return (h.Keterangan||'').toLowerCase().indexOf(c.toLowerCase().split(' ')[0])>=0;})[0]||''; formKas(null,{Jenis:'Keluar','Hutang ID':id,Grup:h.Grup,Kategori:kat,Nominal:Math.max(0,infoHutang(h).sisa)||'',Keterangan:'Bayar '+h.Pihak+(h.Keterangan?' - '+h.Keterangan:'')}); }
-function formHutang(id){
-  var h=rec('Hutang',id); if(!id) h.Tanggal=today();
-  var F=[{k:'Pihak',l:'Vendor / broker',req:1,list:'dlPihak',full:1},{k:'Keterangan',l:'Untuk apa',full:1,ph:'mis. Hotel Anwar Movenpick 4 malam'},{k:'Grup',l:'Grup',t:'select',o:grupOpts()},
+function bayarHutang(id){ var h=rec('Hutang',id); var kat=D.daftar['Kategori Keluar'].filter(function(c){return (h.Keterangan||'').toLowerCase().indexOf(c.toLowerCase().split(' ')[0])>=0;})[0]||''; if(isKomisi(h)) kat=D.daftar['Kategori Keluar'].filter(function(c){return /komisi/i.test(c);})[0]||(D.daftar['Kategori Keluar'].indexOf('Lain-lain')>=0?'Lain-lain':''); formKas(null,{Jenis:'Keluar','Hutang ID':id,Grup:h.Grup,Kategori:kat,Nominal:Math.max(0,infoHutang(h).sisa)||'',Keterangan:'Bayar '+h.Pihak+(h.Keterangan?' - '+h.Keterangan:'')}); }
+function formKomisi(id){ var g=rec('Grup',id); formHutang(null,{Pihak:g['Agen / Klien']||'',Keterangan:'Komisi agen',Grup:g.Kode}); }
+function formHutang(id,pre){
+  var h=Object.assign(rec('Hutang',id),pre||{}), kom=isKomisi(h); if(!id) h.Tanggal=today();
+  var F=[{k:'Pihak',l:kom?'Penerima komisi':'Vendor / broker',req:1,list:'dlPihak',full:1},{k:'Keterangan',l:'Untuk apa',full:1,ph:'mis. Hotel Anwar Movenpick 4 malam'},{k:'Grup',l:'Grup',t:'select',o:grupOpts()},
     {k:'Tanggal',l:'Tanggal tagihan',t:'date',req:1},{k:'Mata Uang',l:'Mata uang',t:'select',o:['IDR','SAR','USD'],blank:false,def:'IDR',on:'kasKurs()'},{k:'Nominal',l:'Nominal',t:'number',req:1,on:'kasKurs()'},
     {k:'Kurs',l:'Kurs ke Rupiah',t:'number',hide:1,on:'kasKurs()',hint:' '},{k:'Jatuh Tempo',l:'Jatuh tempo',t:'date'},{k:'Catatan',l:'Catatan',t:'textarea',full:1}];
   var b='<div class="form">'+F.map(function(f){return fld(f,h[f.k]);}).join('')+'</div>'+datalist('dlPihak',D.Hutang.map(function(x){return x.Pihak;}));
   if(id){ var i=infoHutang(h); b+='<div class="t2 mt" style="white-space:normal">Sudah dibayar '+rp(i.bayar)+' · sisa '+rp(i.sisa)+'. Pelunasan dicatat lewat tombol <b>Bayar</b> supaya masuk ke kas.</div>'; }
-  openModal(id?'Edit hutang':'Hutang / tagihan vendor',b,foot('Hutang',id));
+  openModal(kom?(id?'Edit komisi agen':'Komisi agen'):id?'Edit hutang':'Hutang / tagihan vendor',b,foot('Hutang',id));
   kasKurs();
 }
 
