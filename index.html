@@ -1391,7 +1391,7 @@ function vLaporan(){
   var h='<div class="card noprint" style="margin-bottom:16px"><div class="chips" style="margin-bottom:10px">'+preset('Bulan ini',t.slice(0,8)+'01',t)+preset('Bulan lalu',m1,m1e)+preset('Tahun ini',t.slice(0,4)+'-01-01',t)+preset('30 hari',addD(t,-29),t)+'</div>'+
     '<div class="form f4"><div class="f"><label>Dari</label><input type="date" value="'+f.dari+'" onchange="ST.lap.dari=this.value;render()"></div><div class="f"><label>Sampai</label><input type="date" value="'+f.sampai+'" onchange="ST.lap.sampai=this.value;render()"></div>'+
     '<div class="f"><label>Akun</label><select onchange="ST.lap.akun=this.value;render()"><option value="">Semua</option>'+D.daftar['Akun'].map(function(a){return '<option'+(a===f.akun?' selected':'')+'>'+esc(a)+'</option>';}).join('')+'</select></div>'+
-    '<div class="f"><label>Grup</label><select onchange="ST.lap.grup=this.value;render()"><option value="">Semua</option>'+D.Grup.map(function(g){return '<option value="'+esc(g.Kode)+'"'+(g.Kode===f.grup?' selected':'')+'>'+esc(g.Kode+' · '+g['Nama Grup'])+'</option>';}).join('')+'</select></div></div></div>';
+    '<div class="f"><label>Grup</label><select onchange="ST.lap.grup=this.value;render()"><option value="">Semua</option>'+grupOpsi(f.grup)+'</select></div></div></div>';
   var R=lapData(); window._lap=R;
   h+='<div class="card" style="margin-bottom:16px"><div class="eyebrow">Periode '+tgl(f.dari)+' – '+tgl(f.sampai)+(f.akun?' · '+esc(f.akun):'')+(f.grup?' · '+esc(f.grup):'')+'</div><div class="grid g4 mt">'+
     [['Saldo awal',R.awal,''],['Uang masuk',R.masuk,'var(--pri)'],['Uang keluar',R.keluar,'var(--red)'],['Saldo akhir',R.akhir,'']].map(function(x){return '<div class="kpi"><div class="s">'+x[0]+'</div><div class="v num" style="color:'+x[2]+'">'+rp(x[1])+'</div></div>';}).join('')+'</div></div>';
@@ -1409,7 +1409,7 @@ function vLaporan(){
   if(D.Grup.length){
     var gk=ST.lapG||f.grup||(gs[0]&&gs[0].Kode)||D.Grup[0].Kode, gg=D.Grup.filter(function(x){return x.Kode===gk;})[0]||D.Grup[0];
     h+='<div class="card mt" id="lapGrup"><h3><span>Laporan per grup</span><span class="noprint" style="display:flex;gap:6px"><button class="btn sm" onclick="cetakLapGrup()">'+ic('dl',14)+'PDF</button><button class="btn sm" onclick="csvLapGrup()">'+ic('dl',14)+'CSV</button></span></h3>'+
-      '<div class="f noprint" style="margin-bottom:12px"><select onchange="ST.lapG=this.value;render()">'+D.Grup.map(function(x){return '<option value="'+esc(x.Kode)+'"'+(x.Kode===gg.Kode?' selected':'')+'>'+esc(x.Kode+' · '+x['Nama Grup'])+'</option>';}).join('')+'</select></div>'+lapGrupHtml(gg)+'</div>';
+      '<div class="f noprint" style="margin-bottom:12px"><select onchange="ST.lapG=this.value;render()">'+grupOpsi(gg.Kode)+'</select></div>'+lapGrupHtml(gg)+'</div>';
   }
   // detail transaksi
   h+='<div class="card mt"><h3>Detail transaksi <span class="t2">'+R.rows.length+' baris</span></h3>'+(R.rows.length?'<div class="tblwrap"><table class="tbl"><tr><th>Tanggal</th><th>Keterangan</th><th>Akun</th><th class="r">Masuk</th><th class="r">Keluar</th><th class="r">Saldo</th></tr>'+R.rows.map(function(k){return '<tr><td style="white-space:nowrap">'+tglS(k.Tanggal)+'</td><td>'+esc(k.Keterangan||k.Kategori)+'<div class="t2">'+esc([k.Kategori,k.Grup].filter(Boolean).join(' · '))+'</div></td><td>'+esc(k.Akun)+'</td><td class="r num">'+(k.Jenis==='Masuk'?rp(k['Nominal IDR']):'')+'</td><td class="r num">'+(k.Jenis==='Keluar'?rp(k['Nominal IDR']):'')+'</td><td class="r num">'+rp(k._s)+'</td></tr>';}).join('')+'</table></div>':'<div class="empty">Tidak ada transaksi.</div>')+'</div>';
@@ -1589,7 +1589,10 @@ function confirmDel(table){
 }
 function foot(table,id){ return (id?'<button class="btn d" onclick="del(\''+table+'\',\''+id+'\')">'+ic('trash',16)+'</button>':'')+'<span style="flex:1"></span><button class="btn" onclick="closeModal()">Batal</button><button class="btn p" onclick="save(\''+table+'\','+(id?'\''+id+'\'':'null')+')">Simpan</button>'; }
 function rec(table,id){ return id? D[table].filter(function(x){return x.ID===id;})[0]||{} : {}; }
-function grupOpts(){ return D.Grup.slice().sort(function(a,b){return String(b['Tgl Tiba']).localeCompare(a['Tgl Tiba']);}).map(function(g){return {v:g.Kode,l:g.Kode+' · '+g['Nama Grup']};}); }
+/* "TMY · Tamamiyyah (Des 2026)": bulan tiba membedakan grup bernama sama. Tidak diulang kalau sudah ada di namanya. */
+function grupLabel(g){ var d=pd(g['Tgl Tiba']), b=d?BLN[d.getMonth()]+' '+d.getFullYear():'', n=String(g['Nama Grup']||''); return g.Kode+' · '+n+(b&&n.toLowerCase().indexOf(b.toLowerCase())<0?' ('+b+')':''); }
+function grupOpsi(kode){ return grupOpts().map(function(o){ return '<option value="'+esc(o.v)+'"'+(o.v===kode?' selected':'')+'>'+esc(o.l)+'</option>'; }).join(''); }
+function grupOpts(){ return D.Grup.slice().sort(function(a,b){return String(b['Tgl Tiba']).localeCompare(a['Tgl Tiba']);}).map(function(g){return {v:g.Kode,l:grupLabel(g)};}); }
 function datalist(id,arr){ return '<datalist id="'+id+'">'+arr.filter(function(v,i,a){return v&&a.indexOf(v)===i;}).map(function(v){return '<option value="'+esc(v)+'">';}).join('')+'</datalist>'; }
 
 /* ---- Bagian Penjualan di form grup: per pax / per kamar / total ---- */
