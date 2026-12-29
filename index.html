@@ -1511,6 +1511,22 @@ function lapGrupHtml(g){
     '<table class="tbl"><tr><td>Nilai penjualan</td><td class="r num">'+rp(k.pendapatan)+'</td></tr><tr><td>Sudah diterima</td><td class="r num">'+rp(k.masuk)+'</td></tr><tr><td>Sisa tagihan</td><td class="r num">'+rp(k.piutang)+'</td></tr><tr><td>Total biaya</td><td class="r num">'+rp(k.biaya)+'</td></tr><tr><td>Hutang vendor belum lunas</td><td class="r num" style="color:'+(k.hutang>0?'var(--red)':'inherit')+'">'+rp(k.hutang)+'</td></tr><tr><td><b>Estimasi laba</b></td><td class="r num"><b style="color:'+(k.laba<0?'var(--red)':'var(--pri)')+'">'+rp(k.laba)+'</b></td></tr></table>'+
     rincianBiaya(g);
 }
+/* Semua transaksi kas grup apa adanya: satu baris per transaksi, urut tanggal, tanpa kategori. Hutang vendor tampil sebagai tiap pembayarannya (DP, pelunasan). */
+function trxGrup(g){
+  var hs={}; D.Hutang.forEach(function(h){ if(h.Grup===g.Kode) hs[h.ID]=1; });
+  return D.Kas.filter(function(k){ return k.Jenis==='Masuk' ? k.Grup===g.Kode : k['Hutang ID'] ? !!hs[k['Hutang ID']] : k.Grup===g.Kode && isBiayaKas(k); })
+    .sort(function(a,b){ return String(a.Tanggal||'').localeCompare(String(b.Tanggal||'')); });
+}
+function detailTrxHtml(g,R,k){
+  var L=trxGrup(g); if(!L.length) return '';
+  var tot=function(m){ return sum(L.filter(function(x){return (x.Jenis==='Masuk')===m;}),function(x){return x['Nominal IDR'];}); };
+  return '<h2>Detail transaksi</h2><table><tr><th style="width:26px">No</th><th style="width:78px">Tanggal</th><th>Keterangan</th><th class="r">Valas</th><th class="r">Masuk (IDR)</th><th class="r">Keluar (IDR)</th></tr>'+
+    L.map(function(x,i){ var m=x.Jenis==='Masuk', c=x['Mata Uang'];
+      return '<tr><td class="c">'+(i+1)+'</td><td style="white-space:nowrap">'+(x.Tanggal?tgl(x.Tanggal):'-')+'</td><td>'+esc(x.Keterangan||(isTf(x)?'Transfer ke '+keAkun(x):x.Kategori)||'-')+'<div class="mu">'+esc(isTf(x)?x.Akun+' → '+keAkun(x):x.Akun)+'</div></td>'+
+        '<td class="r">'+(c&&c!=='IDR'?esc(c)+' '+num(x.Nominal)+'<div class="mu">kurs '+num(x.Kurs)+'</div>':'-')+'</td><td class="r'+(m?' ok':'')+'">'+(m?R(x['Nominal IDR']):'')+'</td><td class="r">'+(m?'':R(x['Nominal IDR']))+'</td></tr>'; }).join('')+
+    '<tr class="tot"><td colspan="4" class="r">TOTAL</td><td class="r">'+R(tot(true))+'</td><td class="r">'+R(tot(false))+'</td></tr></table>'+
+    (k.hutang>0?'<div class="mu" style="margin-top:6px">Belum termasuk hutang vendor yang belum dibayar: '+R(k.hutang)+'</div>':'');
+}
 function lapGrupPdfHtml(g){
   var k=keuGrup(g), it=biayaItems(g), tot=sum(it,function(x){return x.n;}), bl=sum(it,function(x){return x.sisa;});
   var R=function(n){ return 'Rp '+(Number(n)||0).toLocaleString('id-ID'); };
@@ -1546,6 +1562,7 @@ function lapGrupPdfHtml(g){
     h+='<tr class="sub"><td colspan="4" class="r">Subtotal '+esc(c)+'</td><td class="r">'+R(sum(L,function(x){return x.n;}))+'</td><td></td></tr>'; });
   h+='<tr class="tot"><td colspan="4" class="r">TOTAL PENGELUARAN</td><td class="r">'+R(tot)+'</td><td></td></tr></table>';
   h+='<h2>Laba-rugi grup</h2><table><tr><td>Nilai penjualan ('+(jualGrup(g)?(jualGrup(g).mode==='total'?'harga total':'per kamar'):paxGrup(g)+' pax')+')</td><td class="r">'+R(k.pendapatan)+'</td></tr><tr><td>Sudah diterima</td><td class="r">'+R(k.masuk)+'</td></tr><tr><td>Sisa tagihan</td><td class="r">'+R(k.piutang)+'</td></tr><tr><td>Total pengeluaran</td><td class="r">('+R(tot)+')</td></tr><tr><td>Hutang vendor belum lunas</td><td class="r">'+R(k.hutang)+'</td></tr><tr class="tot"><td>Estimasi laba</td><td class="r" style="color:'+(k.laba<0?'#e5372b':'#0036cc')+'">'+R(k.laba)+'</td></tr></table>';
+  h+=detailTrxHtml(g,R,k);
   h+='<div class="ft"><span>Madinaty · Umrah Handling Service</span><span>Laporan pengeluaran '+esc(g['Nama Grup'])+'</span></div></div>';
   return h;
 }
